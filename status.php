@@ -1,8 +1,8 @@
 <?php
 // FPP Stream Plugin - Status Page
 
-// Get plugin status from the plugin's HTTP endpoint
-$statusUrl = "http://127.0.0.1/api/plugin/fpp-stream-status";
+// The plugin registers endpoints directly at /fpp-stream-status
+$statusUrl = "http://127.0.0.1/fpp-stream-status";
 $status = [];
 
 $ch = curl_init($statusUrl);
@@ -23,21 +23,13 @@ if ($httpCode == 200 && $response) {
     <div class="row">
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header">
-                    <h4>Plugin Status</h4>
-                </div>
+                <div class="card-header"><h4>Plugin Status</h4></div>
                 <div class="card-body">
                     <?php if (!empty($status)): ?>
                         <table class="table table-sm">
                             <tr>
                                 <th>Backend Registered:</th>
-                                <td>
-                                    <?php if (!empty($status['backend_registered']) && $status['backend_registered']): ?>
-                                        <span class="badge badge-success">Yes</span>
-                                    <?php else: ?>
-                                        <span class="badge badge-warning">No</span>
-                                    <?php endif; ?>
-                                </td>
+                                <td><?= (!empty($status['backend_registered']) && $status['backend_registered']) ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-warning">No</span>' ?></td>
                             </tr>
                             <tr>
                                 <th>Backend URL:</th>
@@ -57,19 +49,17 @@ if ($httpCode == 200 && $response) {
                             </tr>
                             <tr>
                                 <th>MultiSync Active:</th>
-                                <td>
-                                    <?php if (!empty($status['multisync_registered']) && $status['multisync_registered']): ?>
-                                        <span class="badge badge-success">Yes</span>
-                                    <?php else: ?>
-                                        <span class="badge badge-secondary">No</span>
-                                    <?php endif; ?>
-                                </td>
+                                <td><?= (!empty($status['multisync_registered']) && $status['multisync_registered']) ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-secondary">No</span>' ?></td>
                             </tr>
                         </table>
                     <?php else: ?>
                         <div class="alert alert-warning">
-                            Unable to fetch plugin status. Make sure FPPD is running.
+                            Unable to fetch plugin status (HTTP <?= $httpCode ?>). 
+                            <?php if ($httpCode == 0): ?>
+                                Connection failed - is FPPD running?
+                            <?php endif; ?>
                         </div>
+                        <p><small>Tried: <?= htmlspecialchars($statusUrl) ?></small></p>
                     <?php endif; ?>
                 </div>
             </div>
@@ -77,14 +67,12 @@ if ($httpCode == 200 && $response) {
         
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header">
-                    <h4>Backend Registration</h4>
-                </div>
+                <div class="card-header"><h4>Backend Registration</h4></div>
                 <div class="card-body">
                     <p>To connect this plugin to your streaming backend, the backend must register itself with this FPP instance.</p>
                     
                     <p>The backend should call:</p>
-                    <pre>POST http://&lt;fpp-ip&gt;/api/plugin/fpp-stream/register
+                    <pre>POST http://&lt;fpp-ip&gt;/fpp-stream/register
 {
     "backend_url": "http://your-backend:8000"
 }</pre>
@@ -99,9 +87,7 @@ if ($httpCode == 200 && $response) {
     <div class="row mt-3">
         <div class="col-12">
             <div class="card">
-                <div class="card-header">
-                    <h4>Current Playback</h4>
-                </div>
+                <div class="card-header"><h4>Current Playback</h4></div>
                 <div class="card-body">
                     <table class="table table-sm">
                         <tr>
@@ -118,4 +104,10 @@ if ($httpCode == 200 && $response) {
         </div>
     </div>
     <?php endif; ?>
+    
+    <div class="row mt-3">
+        <div class="col-12">
+            <small class="text-muted">Debug: Status URL = <?= htmlspecialchars($statusUrl) ?>, HTTP Code = <?= $httpCode ?></small>
+        </div>
+    </div>
 </div>
