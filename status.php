@@ -4,9 +4,7 @@
 // Try different possible endpoint paths
 $possibleUrls = [
     "http://127.0.0.1/api/plugin-apis/fpp-stream-status",
-    "http://127.0.0.1/fpp-stream-status", 
-    "http://127.0.0.1/api/fpp-stream-status",
-    "http://localhost/api/plugin-apis/fpp-stream-status",
+    "http://127.0.0.1/fpp-stream-status",
 ];
 
 $status = [];
@@ -27,6 +25,10 @@ foreach ($possibleUrls as $url) {
         break;
     }
 }
+
+// Extract nested config and metrics
+$config = $status['config'] ?? [];
+$metrics = $status['metrics'] ?? [];
 ?>
 
 <div class="container-fluid">
@@ -41,39 +43,69 @@ foreach ($possibleUrls as $url) {
                         <table class="table table-sm">
                             <tr>
                                 <th>Backend Registered:</th>
-                                <td><?= (!empty($status['backend_registered']) && $status['backend_registered']) ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-warning">No</span>' ?></td>
+                                <td><?= (!empty($config['backend_registered']) && $config['backend_registered']) ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-warning">No</span>' ?></td>
                             </tr>
                             <tr>
                                 <th>Backend URL:</th>
-                                <td><?= htmlspecialchars($status['backend_url'] ?? 'Not configured') ?></td>
+                                <td><?= htmlspecialchars($config['backend_url'] ?? 'Not configured') ?></td>
                             </tr>
                             <tr>
                                 <th>Files Monitored:</th>
-                                <td><?= htmlspecialchars($status['files_monitored'] ?? '0') ?></td>
+                                <td><?= htmlspecialchars($metrics['files_being_monitored'] ?? '0') ?></td>
                             </tr>
                             <tr>
-                                <th>Files Synced:</th>
-                                <td><?= htmlspecialchars($status['files_synced'] ?? '0') ?></td>
-                            </tr>
-                            <tr>
-                                <th>Pending Sync:</th>
-                                <td><?= htmlspecialchars($status['queue_size'] ?? '0') ?></td>
-                            </tr>
-                            <tr>
-                                <th>MultiSync Active:</th>
-                                <td><?= (!empty($status['multisync_registered']) && $status['multisync_registered']) ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-secondary">No</span>' ?></td>
+                                <th>File Events:</th>
+                                <td><?= htmlspecialchars($metrics['total_file_events'] ?? '0') ?></td>
                             </tr>
                         </table>
                     <?php else: ?>
                         <div class="alert alert-warning">
-                            Unable to fetch plugin status. Make sure FPPD is running and the plugin compiled successfully.
+                            Unable to fetch plugin status. Make sure FPPD is running.
                         </div>
-                        <p><small>Tried URLs:</small></p>
-                        <ul class="small">
-                            <?php foreach ($possibleUrls as $url): ?>
-                                <li><?= htmlspecialchars($url) ?></li>
-                            <?php endforeach; ?>
-                        </ul>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header"><h4>Configuration</h4></div>
+                <div class="card-body">
+                    <?php if (!empty($config)): ?>
+                        <table class="table table-sm small">
+                            <tr><th>Sync Interval:</th><td><?= ($config['file_sync_interval_ms'] ?? 0) / 1000 ?>s</td></tr>
+                            <tr><th>Curl Timeout:</th><td><?= $config['curl_timeout_s'] ?? 0 ?>s</td></tr>
+                            <tr><th>Max Retries:</th><td><?= $config['max_sync_retries'] ?? 0 ?></td></tr>
+                        </table>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="row mt-3">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header"><h4>Current Playback</h4></div>
+                <div class="card-body">
+                    <?php
+                    // Fetch timing data
+                    $timingUrl = str_replace('fpp-stream-status', 'fpp-stream-timing', $usedUrl);
+                    $ch = curl_init($timingUrl);
+                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                    curl_setopt($ch, CURLOPT_TIMEOUT, 2);
+                    $timingResponse = curl_exec($ch);
+                    curl_close($ch);
+                    $timing = json_decode($timingResponse, true) ?? [];
+                    ?>
+                    <?php if (!empty($timing['current_song'])): ?>
+                        <table class="table table-sm">
+                            <tr><th>Song:</th><td><?= htmlspecialchars($timing['current_song']) ?></td></tr>
+                            <tr><th>Time:</th><td><?= htmlspecialchars($timing['time_elapsed'] ?? '0:00') ?> / <?= htmlspecialchars($timing['time_remaining'] ?? '0:00') ?></td></tr>
+                            <tr><th>Playlist:</th><td><?= htmlspecialchars($timing['current_playlist']['playlist'] ?? 'None') ?></td></tr>
+                        </table>
+                    <?php else: ?>
+                        <p class="text-muted">No song playing</p>
                     <?php endif; ?>
                 </div>
             </div>
@@ -83,40 +115,18 @@ foreach ($possibleUrls as $url) {
             <div class="card">
                 <div class="card-header"><h4>Backend Registration</h4></div>
                 <div class="card-body">
-                    <p>To connect this plugin to your streaming backend, the backend must register itself with this FPP instance.</p>
-                    
-                    <p>The backend should call:</p>
-                    <pre>POST http://&lt;fpp-ip&gt;/api/plugin-apis/fpp-stream/register
-{
-    "backend_url": "http://your-backend:8000"
-}</pre>
-                    
-                    <p>Once registered, audio files will automatically sync and timing data will be pushed during playback.</p>
+                    <p class="small">The backend registers itself on startup via:</p>
+                    <pre class="small">POST /api/plugin-apis/fpp-stream/register
+{"backend_url": "http://backend:8000"}</pre>
                 </div>
             </div>
         </div>
     </div>
-    
-    <?php if (!empty($status['current_song'])): ?>
-    <div class="row mt-3">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-header"><h4>Current Playback</h4></div>
-                <div class="card-body">
-                    <table class="table table-sm">
-                        <tr><th>Song:</th><td><?= htmlspecialchars($status['current_song']) ?></td></tr>
-                        <tr><th>Position:</th><td><?= htmlspecialchars($status['seconds_elapsed'] ?? '0') ?>s</td></tr>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-    <?php endif; ?>
     
     <?php if (!empty($usedUrl)): ?>
-    <div class="row mt-3">
+    <div class="row mt-2">
         <div class="col-12">
-            <small class="text-muted">Connected via: <?= htmlspecialchars($usedUrl) ?></small>
+            <small class="text-muted">API: <?= htmlspecialchars($usedUrl) ?></small>
         </div>
     </div>
     <?php endif; ?>
