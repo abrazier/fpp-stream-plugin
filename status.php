@@ -1,19 +1,31 @@
 <?php
 // FPP Stream Plugin - Status Page
 
-// The plugin registers endpoints directly at /fpp-stream-status
-$statusUrl = "http://127.0.0.1/fpp-stream-status";
+// Try different possible endpoint paths
+$possibleUrls = [
+    "http://127.0.0.1/api/plugin-apis/fpp-stream-status",
+    "http://127.0.0.1/fpp-stream-status", 
+    "http://127.0.0.1/api/fpp-stream-status",
+    "http://localhost/api/plugin-apis/fpp-stream-status",
+];
+
 $status = [];
+$usedUrl = "";
+$httpCode = 0;
 
-$ch = curl_init($statusUrl);
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-$response = curl_exec($ch);
-$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-curl_close($ch);
-
-if ($httpCode == 200 && $response) {
-    $status = json_decode($response, true);
+foreach ($possibleUrls as $url) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 2);
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    
+    if ($httpCode == 200 && $response) {
+        $status = json_decode($response, true);
+        $usedUrl = $url;
+        break;
+    }
 }
 ?>
 
@@ -54,12 +66,14 @@ if ($httpCode == 200 && $response) {
                         </table>
                     <?php else: ?>
                         <div class="alert alert-warning">
-                            Unable to fetch plugin status (HTTP <?= $httpCode ?>). 
-                            <?php if ($httpCode == 0): ?>
-                                Connection failed - is FPPD running?
-                            <?php endif; ?>
+                            Unable to fetch plugin status. Make sure FPPD is running and the plugin compiled successfully.
                         </div>
-                        <p><small>Tried: <?= htmlspecialchars($statusUrl) ?></small></p>
+                        <p><small>Tried URLs:</small></p>
+                        <ul class="small">
+                            <?php foreach ($possibleUrls as $url): ?>
+                                <li><?= htmlspecialchars($url) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
                     <?php endif; ?>
                 </div>
             </div>
@@ -72,7 +86,7 @@ if ($httpCode == 200 && $response) {
                     <p>To connect this plugin to your streaming backend, the backend must register itself with this FPP instance.</p>
                     
                     <p>The backend should call:</p>
-                    <pre>POST http://&lt;fpp-ip&gt;/fpp-stream/register
+                    <pre>POST http://&lt;fpp-ip&gt;/api/plugin-apis/fpp-stream/register
 {
     "backend_url": "http://your-backend:8000"
 }</pre>
@@ -90,14 +104,8 @@ if ($httpCode == 200 && $response) {
                 <div class="card-header"><h4>Current Playback</h4></div>
                 <div class="card-body">
                     <table class="table table-sm">
-                        <tr>
-                            <th>Song:</th>
-                            <td><?= htmlspecialchars($status['current_song']) ?></td>
-                        </tr>
-                        <tr>
-                            <th>Position:</th>
-                            <td><?= htmlspecialchars($status['seconds_elapsed'] ?? '0') ?>s</td>
-                        </tr>
+                        <tr><th>Song:</th><td><?= htmlspecialchars($status['current_song']) ?></td></tr>
+                        <tr><th>Position:</th><td><?= htmlspecialchars($status['seconds_elapsed'] ?? '0') ?>s</td></tr>
                     </table>
                 </div>
             </div>
@@ -105,9 +113,11 @@ if ($httpCode == 200 && $response) {
     </div>
     <?php endif; ?>
     
+    <?php if (!empty($usedUrl)): ?>
     <div class="row mt-3">
         <div class="col-12">
-            <small class="text-muted">Debug: Status URL = <?= htmlspecialchars($statusUrl) ?>, HTTP Code = <?= $httpCode ?></small>
+            <small class="text-muted">Connected via: <?= htmlspecialchars($usedUrl) ?></small>
         </div>
     </div>
+    <?php endif; ?>
 </div>
