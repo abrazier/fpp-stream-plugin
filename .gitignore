@@ -1,0 +1,19 @@
+# Build artifacts
+*.o
+*.so
+*.dylib
+libfpp-stream.*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test artifacts
+tests/*.log
