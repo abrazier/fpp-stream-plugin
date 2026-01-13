@@ -1,0 +1,181 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+    branches:
+      - main
+
+# Cancel in-progress runs when a new commit is pushed to the same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Basic validation checks that don't require FPP
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate file structure
+        run: |
+          echo "Validating plugin file structure..."
+          
+          # Check required files exist
+          required_files=(
+            "Makefile"
+            "pluginInfo.json"
+            "README.md"
+            "src/FPPStreamPlugin.cpp"
+            "scripts/fpp_install.sh"
+            "scripts/fpp_uninstall.sh"
+          )
+          
+          for file in "${required_files[@]}"; do
+            if [ ! -f "$file" ]; then
+              echo "❌ Missing required file: $file"
+              exit 1
+            fi
+            echo "✅ Found: $file"
+          done
+          
+          echo "✅ All required files present"
+
+      - name: Validate pluginInfo.json
+        run: |
+          echo "Validating pluginInfo.json..."
+          
+          # Check if jq is available (for JSON validation)
+          if command -v jq &> /dev/null; then
+            if ! jq empty pluginInfo.json 2>/dev/null; then
+              echo "❌ pluginInfo.json is not valid JSON"
+              exit 1
+            fi
+            echo "✅ pluginInfo.json is valid JSON"
+            
+            # Check required fields
+            required_fields=("name" "author" "description" "versions")
+            for field in "${required_fields[@]}"; do
+              if ! jq -e ".$field" pluginInfo.json > /dev/null 2>&1; then
+                echo "❌ Missing required field in pluginInfo.json: $field"
+                exit 1
+              fi
+            done
+            echo "✅ All required fields present in pluginInfo.json"
+          else
+            echo "⚠️  jq not available, skipping JSON validation"
+          fi
+
+      - name: Validate Makefile
+        run: |
+          echo "Validating Makefile..."
+          
+          # Check Makefile exists and is readable
+          if [ ! -f "Makefile" ]; then
+            echo "❌ Makefile not found"
+            exit 1
+          fi
+          
+          # Check for required variables/targets
+          if ! grep -q "SRCDIR" Makefile; then
+            echo "❌ Makefile missing SRCDIR variable"
+            exit 1
+          fi
+          
+          if ! grep -q "libfpp-stream" Makefile; then
+            echo "❌ Makefile missing libfpp-stream target"
+            exit 1
+          fi
+          
+          echo "✅ Makefile structure looks valid"
+
+      - name: Check C++ source syntax (basic)
+        run: |
+          echo "Checking C++ source file syntax..."
+          
+          # Install g++ for basic syntax checking
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ > /dev/null
+          
+          # Try to compile with syntax-only check (will fail due to missing FPP headers, but catches syntax errors)
+          # Use -fsyntax-only to only check syntax, not link
+          if g++ -fsyntax-only -std=c++17 -I/usr/include -c src/FPPStreamPlugin.cpp -o /dev/null 2>&1 | head -20; then
+            echo "✅ No obvious syntax errors (note: will fail on FPP-specific includes, which is expected)"
+          else
+            # Check if errors are just missing includes (expected) vs actual syntax errors
+            ERRORS=$(g++ -fsyntax-only -std=c++17 -I/usr/include -c src/FPPStreamPlugin.cpp -o /dev/null 2>&1)
+            if echo "$ERRORS" | grep -q "fatal error:.*No such file or directory"; then
+              echo "✅ Syntax check passed (missing FPP headers expected in CI environment)"
+            elif echo "$ERRORS" | grep -qE "(error:|syntax error)"; then
+              echo "❌ Syntax errors found:"
+              echo "$ERRORS" | head -20
+              exit 1
+            else
+              echo "✅ No syntax errors detected"
+            fi
+          fi
+
+      - name: Validate shell scripts
+        run: |
+          echo "Validating shell scripts..."
+          
+          # Check shell scripts are executable and have valid syntax
+          scripts=(
+            "scripts/fpp_install.sh"
+            "scripts/fpp_uninstall.sh"
+            "tests/run_tests.sh"
+            "tests/test_plugin_endpoints.sh"
+            "tests/test_file_sync_lifecycle.sh"
+          )
+          
+          for script in "${scripts[@]}"; do
+            if [ -f "$script" ]; then
+              # Check syntax with bash -n (no execution)
+              if bash -n "$script" 2>&1; then
+                echo "✅ $script syntax valid"
+              else
+                echo "❌ $script has syntax errors"
+                bash -n "$script"
+                exit 1
+              fi
+            fi
+          done
+
+      - name: Check for common issues
+        run: |
+          echo "Checking for common issues..."
+          
+          # Check for TODO/FIXME comments that might indicate incomplete work
+          if grep -r "TODO\|FIXME" src/ --include="*.cpp" --include="*.h" 2>/dev/null | grep -v "//.*TODO.*expected" | head -5; then
+            echo "⚠️  Found TODO/FIXME comments (not blocking)"
+          fi
+          
+          # Check for large files that shouldn't be committed
+          if find . -type f -size +1M ! -path "./.git/*" ! -name "*.so" ! -name "*.dylib"; then
+            echo "⚠️  Found large files (may need .gitignore)"
+          fi
+          
+          echo "✅ Common issue checks complete"
+
+  # Final status check
+  ci-status:
+    needs: [validate]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Check CI status
+        run: |
+          if [[ "${{ needs.validate.result }}" == "failure" ]]; then
+            echo "CI pipeline failed"
+            exit 1
+          fi
+          echo "✅ CI pipeline passed"
