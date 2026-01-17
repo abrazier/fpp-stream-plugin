@@ -97,11 +97,14 @@ jobs:
       - name: Check C++ source syntax (basic)
         run: |
           echo "Checking C++ source file syntax..."
-          
-          # Install g++ for basic syntax checking
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq g++ > /dev/null
-          
+
+          # Check if g++ is available (should be pre-installed on self-hosted runner)
+          if ! command -v g++ &> /dev/null; then
+            echo "⚠️  g++ not found, skipping C++ syntax check"
+            echo "Please install g++ on your self-hosted runner: apt-get install g++"
+            exit 0
+          fi
+
           # Try to compile with syntax-only check (will fail due to missing FPP headers, but catches syntax errors)
           # Use -fsyntax-only to only check syntax, not link
           if g++ -fsyntax-only -std=c++17 -I/usr/include -c src/FPPStreamPlugin.cpp -o /dev/null 2>&1 | head -20; then
