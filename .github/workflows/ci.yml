@@ -184,5 +184,5 @@ jobs:
         if: always()
         run: |
           echo "Cleaning up workspace for self-hosted runner..."
-          sudo rm -rf $GITHUB_WORKSPACE/*
+          rm -rf $GITHUB_WORKSPACE/*
           echo "Workspace cleaned"
