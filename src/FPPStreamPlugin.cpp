@@ -1788,11 +1788,11 @@ private:
             // Timing/sync data endpoint
             Json::Value status;
             Player::INSTANCE.GetCurrentStatus(status);
-            
+
             // Extract timing information
             result["plugin"] = "fpp-stream";
             result["version"] = "0.1.0";
-            
+
             // Current playback state
             if (status.isMember("current_sequence")) {
                 result["current_sequence"] = status["current_sequence"];
@@ -1806,7 +1806,7 @@ private:
             if (status.isMember("sequence_filename")) {
                 result["sequence_filename"] = status["sequence_filename"];
             }
-            
+
             // Timing data
             if (status.isMember("seconds_played")) {
                 result["seconds_elapsed"] = status["seconds_played"];
@@ -1820,15 +1820,36 @@ private:
             if (status.isMember("time_remaining")) {
                 result["time_remaining"] = status["time_remaining"];
             }
-            
-            // Playback status
+
+            // Playback status - Get from FPP status since Player::GetCurrentStatus doesn't include it
+            // Use the FPPStatus global to get current playback state
+            int playbackStatus = 0;  // 0=idle, 1=playing, 2=paused
+            std::string statusName = "idle";
+
+            // Try to get status from FPP status fields
             if (status.isMember("status")) {
-                result["playback_status"] = status["status"];
+                playbackStatus = status["status"].asInt();
+            } else {
+                // Fallback: infer from FPP state
+                playbackStatus = Player::INSTANCE.GetStatus();
             }
-            if (status.isMember("status_name")) {
-                result["playback_status_name"] = status["status_name"];
+
+            // Map status code to name
+            switch(playbackStatus) {
+                case 1:
+                    statusName = "playing";
+                    break;
+                case 2:
+                    statusName = "paused";
+                    break;
+                default:
+                    statusName = "idle";
+                    break;
             }
-            
+
+            result["status"] = playbackStatus;
+            result["status_name"] = statusName;
+
             // Playlist info
             if (status.isMember("playlist")) {
                 result["playlist_name"] = status["playlist"];
