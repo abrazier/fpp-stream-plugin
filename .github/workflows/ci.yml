@@ -135,6 +135,9 @@ jobs:
             "tests/run_tests.sh"
             "tests/test_plugin_endpoints.sh"
             "tests/test_file_sync_lifecycle.sh"
+            "tests/test_security.sh"
+            "tests/test_edge_cases.sh"
+            "tests/test_error_handling.sh"
           )
           
           for script in "${scripts[@]}"; do

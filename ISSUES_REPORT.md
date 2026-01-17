@@ -23,9 +23,12 @@
 |-----------|-------|---------------|
 | `test_plugin_endpoints.sh` | 14 | HTTP API endpoints |
 | `test_file_sync_lifecycle.sh` | 5 | File sync workflow |
+| `test_security.sh` | 9 | Security (path traversal, input validation) |
+| `test_edge_cases.sh` | 10 | Edge cases (filenames, boundaries) |
+| `test_error_handling.sh` | 10 | Error handling (timeouts, bad input) |
 | CI workflow | 6 | Static validation |
 
-**Total: 25 automated checks**
+**Total: 54 automated checks**
 
 ### Existing Tests (What's Covered)
 
@@ -64,32 +67,32 @@
 
 ### Missing Test Coverage (GAPS)
 
-#### 1. Security Tests (HIGH PRIORITY)
-| Test | Description | Risk |
-|------|-------------|------|
-| Path traversal | Test `../../../etc/passwd` in filenames | **Critical** |
-| Backend URL validation | Test malicious URLs in `/register` | **High** |
-| XSS in filenames | Test `<script>` tags in filenames via status.php | **Medium** |
-| Large payload DoS | Test oversized JSON in POST requests | **Medium** |
+#### 1. Security Tests - ✅ COVERED
+| Test | Description | Status |
+|------|-------------|--------|
+| Path traversal | Test `../../../etc/passwd` in filenames | ✅ `test_security.sh` |
+| Backend URL validation | Test malicious URLs in `/register` | ✅ `test_security.sh` |
+| XSS in filenames | Test `<script>` tags in filenames via status.php | ✅ `test_security.sh` |
+| Large payload DoS | Test oversized JSON in POST requests | ✅ `test_security.sh` |
 
-#### 2. Error Handling Tests (HIGH PRIORITY)
-| Test | Description | File:Line |
-|------|-------------|-----------|
-| Backend unavailable | Sync when backend is down | `FPPStreamPlugin.cpp:1242` |
-| Network timeout | Curl timeout handling | `FPPStreamPlugin.cpp:1390` |
-| Malformed backend response | Non-JSON response handling | `FPPStreamPlugin.cpp:1429` |
-| File read failure | Checksum calculation on locked file | `FPPStreamPlugin.cpp:1190` |
-| inotify overflow | `IN_Q_OVERFLOW` handling | `FPPStreamPlugin.cpp:713` |
+#### 2. Error Handling Tests - ✅ MOSTLY COVERED
+| Test | Description | Status |
+|------|-------------|--------|
+| Backend unavailable | Sync when backend is down | ✅ `test_error_handling.sh` |
+| Network timeout | Curl timeout handling | ✅ `test_error_handling.sh` |
+| Malformed backend response | Non-JSON response handling | ✅ `test_error_handling.sh` |
+| File read failure | Checksum calculation on locked file | ⏳ Not yet covered |
+| inotify overflow | `IN_Q_OVERFLOW` handling | ⏳ Not yet covered |
 
-#### 3. Edge Case Tests (MEDIUM PRIORITY)
-| Test | Description |
-|------|-------------|
-| Empty file sync | 0-byte audio file |
-| Large file sync | 100MB+ audio file (memory pressure) |
-| Special characters | Filename with spaces, quotes, unicode |
-| Rapid create/delete | File deleted before sync completes |
-| Concurrent operations | Multiple files created simultaneously |
-| File modified during sync | Content changes while uploading |
+#### 3. Edge Case Tests - ✅ MOSTLY COVERED
+| Test | Description | Status |
+|------|-------------|--------|
+| Empty file sync | 0-byte audio file | ✅ `test_edge_cases.sh` |
+| Large file sync | 100MB+ audio file (memory pressure) | ⏳ Not yet covered |
+| Special characters | Filename with spaces, quotes, unicode | ✅ `test_edge_cases.sh` |
+| Rapid create/delete | File deleted before sync completes | ✅ `test_edge_cases.sh` |
+| Concurrent operations | Multiple files created simultaneously | ✅ `test_edge_cases.sh` |
+| File modified during sync | Content changes while uploading | ⏳ Not yet covered |
 
 #### 4. MultiSync/Timing Tests (MEDIUM PRIORITY)
 | Test | Description | File:Line |
@@ -251,14 +254,14 @@
 
 | Category | Covered | Missing | Coverage |
 |----------|---------|---------|----------|
-| HTTP Endpoints | 14 | 0 | 100% |
-| Error Handling | 3 | 5 | 37% |
-| Security | 0 | 4 | 0% |
-| Edge Cases | 1 | 6 | 14% |
+| HTTP Endpoints | 14 | 0 | **100%** |
+| Error Handling | 10 | 2 | **83%** |
+| Security | 9 | 0 | **100%** |
+| Edge Cases | 10 | 2 | **83%** |
 | MultiSync | 0 | 5 | 0% |
 | Configuration | 0 | 3 | 0% |
 | Unit Tests | 0 | 5 | 0% |
-| **Total** | **18** | **28** | **39%** |
+| **Total** | **43** | **17** | **72%** |
 
 ---
 
