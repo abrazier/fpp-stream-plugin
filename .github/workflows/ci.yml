@@ -17,7 +17,7 @@ concurrency:
 jobs:
   # Basic validation checks that don't require FPP
   validate:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -166,7 +166,7 @@ jobs:
   ci-status:
     needs: [validate]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     permissions:
       contents: read
       actions: read
