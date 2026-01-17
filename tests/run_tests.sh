@@ -15,6 +15,11 @@ BACKEND_HOST="backend"
 BACKEND_PORT="8000"
 RUN_LIFECYCLE=false
 
+# Test flags
+RUN_SECURITY=false
+RUN_EDGE_CASES=false
+RUN_ERROR_HANDLING=false
+
 # Parse arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -34,8 +39,23 @@ while [[ $# -gt 0 ]]; do
             RUN_LIFECYCLE=true
             shift
             ;;
+        --security)
+            RUN_SECURITY=true
+            shift
+            ;;
+        --edge-cases)
+            RUN_EDGE_CASES=true
+            shift
+            ;;
+        --error-handling)
+            RUN_ERROR_HANDLING=true
+            shift
+            ;;
         --all)
             RUN_LIFECYCLE=true
+            RUN_SECURITY=true
+            RUN_EDGE_CASES=true
+            RUN_ERROR_HANDLING=true
             shift
             ;;
         --help)
@@ -45,8 +65,11 @@ while [[ $# -gt 0 ]]; do
             echo "  --container NAME   Docker container name (default: fpp-stream-fpp)"
             echo "  --host HOST        FPP host (default: localhost)"
             echo "  --port PORT        FPP port (default: 32322)"
-            echo "  --lifecycle        Also run file sync lifecycle tests (slower)"
-            echo "  --all              Run all tests including lifecycle tests"
+            echo "  --lifecycle        Run file sync lifecycle tests"
+            echo "  --security         Run security tests"
+            echo "  --edge-cases       Run edge case tests"
+            echo "  --error-handling   Run error handling tests"
+            echo "  --all              Run all tests"
             echo "  --help             Show this help message"
             exit 0
             ;;
@@ -95,6 +118,9 @@ docker exec -e FPP_HOST="127.0.0.1" -e FPP_PORT="32322" "${FPP_CONTAINER}" /tmp/
 ENDPOINT_EXIT_CODE=$?
 
 LIFECYCLE_EXIT_CODE=0
+SECURITY_EXIT_CODE=0
+EDGE_CASES_EXIT_CODE=0
+ERROR_HANDLING_EXIT_CODE=0
 
 # Run lifecycle tests if requested
 if [ "$RUN_LIFECYCLE" = true ]; then
@@ -118,11 +144,76 @@ if [ "$RUN_LIFECYCLE" = true ]; then
     docker exec "${FPP_CONTAINER}" rm -f /tmp/test_file_sync_lifecycle.sh 2>/dev/null || true
 fi
 
+# Run security tests if requested
+if [ "$RUN_SECURITY" = true ]; then
+    echo ""
+    echo "Running security tests..."
+    echo ""
+
+    docker cp "${SCRIPT_DIR}/test_security.sh" "${FPP_CONTAINER}:/tmp/test_security.sh"
+    docker exec "${FPP_CONTAINER}" chmod +x /tmp/test_security.sh
+
+    docker exec \
+        -e FPP_HOST="127.0.0.1" \
+        -e FPP_PORT="32322" \
+        -e BACKEND_HOST="backend" \
+        -e BACKEND_PORT="8000" \
+        -e MUSIC_DIR="/home/fpp/media/music" \
+        "${FPP_CONTAINER}" /tmp/test_security.sh
+    SECURITY_EXIT_CODE=$?
+
+    docker exec "${FPP_CONTAINER}" rm -f /tmp/test_security.sh 2>/dev/null || true
+fi
+
+# Run edge case tests if requested
+if [ "$RUN_EDGE_CASES" = true ]; then
+    echo ""
+    echo "Running edge case tests..."
+    echo ""
+
+    docker cp "${SCRIPT_DIR}/test_edge_cases.sh" "${FPP_CONTAINER}:/tmp/test_edge_cases.sh"
+    docker exec "${FPP_CONTAINER}" chmod +x /tmp/test_edge_cases.sh
+
+    docker exec \
+        -e FPP_HOST="127.0.0.1" \
+        -e FPP_PORT="32322" \
+        -e BACKEND_HOST="backend" \
+        -e BACKEND_PORT="8000" \
+        -e MUSIC_DIR="/home/fpp/media/music" \
+        "${FPP_CONTAINER}" /tmp/test_edge_cases.sh
+    EDGE_CASES_EXIT_CODE=$?
+
+    docker exec "${FPP_CONTAINER}" rm -f /tmp/test_edge_cases.sh 2>/dev/null || true
+fi
+
+# Run error handling tests if requested
+if [ "$RUN_ERROR_HANDLING" = true ]; then
+    echo ""
+    echo "Running error handling tests..."
+    echo ""
+
+    docker cp "${SCRIPT_DIR}/test_error_handling.sh" "${FPP_CONTAINER}:/tmp/test_error_handling.sh"
+    docker exec "${FPP_CONTAINER}" chmod +x /tmp/test_error_handling.sh
+
+    docker exec \
+        -e FPP_HOST="127.0.0.1" \
+        -e FPP_PORT="32322" \
+        -e BACKEND_HOST="backend" \
+        -e BACKEND_PORT="8000" \
+        -e MUSIC_DIR="/home/fpp/media/music" \
+        "${FPP_CONTAINER}" /tmp/test_error_handling.sh
+    ERROR_HANDLING_EXIT_CODE=$?
+
+    docker exec "${FPP_CONTAINER}" rm -f /tmp/test_error_handling.sh 2>/dev/null || true
+fi
+
 # Cleanup
 docker exec "${FPP_CONTAINER}" rm -f /tmp/test_plugin_endpoints.sh /tmp/response.json /tmp/status.json 2>/dev/null || true
 
 # Exit with failure if any tests failed
-if [ $ENDPOINT_EXIT_CODE -ne 0 ] || [ $LIFECYCLE_EXIT_CODE -ne 0 ]; then
+if [ $ENDPOINT_EXIT_CODE -ne 0 ] || [ $LIFECYCLE_EXIT_CODE -ne 0 ] || \
+   [ $SECURITY_EXIT_CODE -ne 0 ] || [ $EDGE_CASES_EXIT_CODE -ne 0 ] || \
+   [ $ERROR_HANDLING_EXIT_CODE -ne 0 ]; then
     exit 1
 fi
 
