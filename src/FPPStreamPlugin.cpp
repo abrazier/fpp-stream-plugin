@@ -1886,9 +1886,23 @@ private:
             if (!request.isMember("backend_url")) {
                 return jsonError("Missing required field: backend_url", "MISSING_FIELD");
             }
-            
+
+            // Validate backend URL
+            std::string url = request["backend_url"].asString();
+
+            // Reject empty URLs
+            if (url.empty()) {
+                return jsonError("backend_url cannot be empty", "INVALID_URL");
+            }
+
+            // Validate URL protocol - only allow http:// and https://
+            // This prevents XSS attacks via javascript:, file:, data: protocols
+            if (url.find("http://") != 0 && url.find("https://") != 0) {
+                return jsonError("backend_url must use http:// or https:// protocol", "INVALID_PROTOCOL");
+            }
+
             // Update backend URL and mark as registered
-            backendUrl_ = request["backend_url"].asString();
+            backendUrl_ = url;
             backendRegistered_ = true;
             LogInfo(VB_PLUGIN, "FPP Stream Plugin: Backend registered with URL: %s\n", backendUrl_.c_str());
             
@@ -1950,6 +1964,19 @@ private:
         }
 
         return jsonResponse(result);
+    }
+
+    // Handle unsupported HTTP methods (DELETE, PUT, PATCH, etc.)
+    virtual HTTP_RESPONSE_CONST std::shared_ptr<httpserver::http_response> render_DELETE(const httpserver::http_request &req) override {
+        return jsonError("Method not allowed", "METHOD_NOT_ALLOWED", 405);
+    }
+
+    virtual HTTP_RESPONSE_CONST std::shared_ptr<httpserver::http_response> render_PUT(const httpserver::http_request &req) override {
+        return jsonError("Method not allowed", "METHOD_NOT_ALLOWED", 405);
+    }
+
+    virtual HTTP_RESPONSE_CONST std::shared_ptr<httpserver::http_response> render_PATCH(const httpserver::http_request &req) override {
+        return jsonError("Method not allowed", "METHOD_NOT_ALLOWED", 405);
     }
 };
 
