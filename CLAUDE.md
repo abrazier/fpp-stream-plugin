@@ -2,6 +2,10 @@
 
 C++ plugin for Falcon Player (FPP) that enables synchronized audio streaming for Christmas light shows.
 
+## Purpose (WHY)
+
+FPP has no native audio streaming capabilities. This plugin enables synchronized audio streaming without forking FPP core, keeping CPU overhead <1% through deferred processing patterns. Integrates with FPP's MultiSync protocol for sub-50ms synchronization.
+
 ## Quick Start
 
 ```bash
@@ -107,21 +111,8 @@ For detailed information, reference these documents using `@` syntax:
 When reviewing PRs or writing code, follow these rules:
 
 - `@.claude/rules/plugin.md` - C++ patterns, FPP integration, performance
-- `@.claude/rules/code-review.md` - Critical issues checklist, testing requirements
-- `@.claude/rules/security.md` - Security requirements, path validation
-
-**Critical Performance Issues (Must Fix Before Production):**
-- **P1:** Blocking sleep() in timer - freezes FPP event loop
-- **P2:** Triple file I/O - same file read 3x
-- **P3:** Nested mutex lock in loop - N locks instead of 1
-
-**Critical Security Issues:**
-- **S1:** Backend URL validation - no validation on registration
-- **S2:** No rate limiting - unlimited registration changes
-- **S3:** Curl follows redirects - SSRF risk
-- **S4:** No input length limits - large payloads accepted
-
-See `@.claude/rules/code-review.md` and `@.claude/rules/security.md` for full details.
+- `@.claude/rules/code-review.md` - Critical issues (P1-P6), testing requirements
+- `@.claude/rules/security.md` - Security requirements (S1-S4), path validation
 
 ## Technology Stack
 
