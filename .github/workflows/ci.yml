@@ -6,9 +6,19 @@ on:
       - main
       - feature/**
       - claude/**
+    paths-ignore:
+      - 'docs/**'
+      - '.claude/**'
+      - '*.md'
+      - 'CLAUDE.md.old'
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - 'docs/**'
+      - '.claude/**'
+      - '*.md'
+      - 'CLAUDE.md.old'
 
 # Cancel in-progress runs when a new commit is pushed to the same branch
 concurrency:

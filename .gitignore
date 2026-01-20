@@ -17,3 +17,6 @@ Thumbs.db
 
 # Test artifacts
 tests/*.log
+
+# Claude Code personal settings (track .claude/rules/ but not personal settings)
+.claude/settings.local.json
