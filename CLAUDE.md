@@ -6,6 +6,13 @@ C++ plugin for Falcon Player (FPP) that enables synchronized audio streaming for
 
 FPP has no native audio streaming capabilities. This plugin enables synchronized audio streaming without forking FPP core, keeping CPU overhead <1% through deferred processing patterns. Integrates with FPP's MultiSync protocol for sub-50ms synchronization.
 
+## Working Environment
+
+**Local Paths:**
+- **Plugin** (this repo): `/Users/aaron/Documents/code_repos/fpp-stream/fpp-plugin`
+- **Backend** (parent): `/Users/aaron/Documents/code_repos/fpp-stream`
+- **iOS App**: `/Users/aaron/Documents/code_repos/fpp-stream-ios`
+
 ## Quick Start
 
 ```bash
@@ -17,34 +24,6 @@ make clean && make             # Outputs libfpp-stream.so
 
 # Test against custom FPP
 ./tests/run_tests.sh --host 192.168.1.100 --port 32322
-```
-
-## Essential Commands
-
-### Build
-```bash
-make clean && make             # Build plugin
-make SRCDIR=/opt/fpp/src       # Build with custom FPP source path
-```
-
-### Testing
-```bash
-./tests/run_tests.sh                 # All tests (54 checks)
-./tests/run_tests.sh --security      # Security tests only
-./tests/run_tests.sh --edge-cases    # Edge cases only
-./tests/run_tests.sh --lifecycle     # File sync workflow
-```
-
-### Development
-```bash
-# Check logs
-tail -f /home/fpp/media/logs/fppd.log | grep "FPP Stream"
-
-# Check plugin status
-curl -s http://localhost:32322/api/plugin/fpp-stream-status | jq .
-
-# Trigger manual file scan
-curl -X POST http://localhost:32322/api/plugin/fpp-stream-scan
 ```
 
 ## Critical Rules
@@ -72,6 +51,46 @@ curl -X POST http://localhost:32322/api/plugin/fpp-stream-scan
 - Run full test suite before committing: `./tests/run_tests.sh`
 - Test coverage: 72% overall, 100% on HTTP endpoints and security
 
+## Test-Driven Development
+
+**MANDATORY**: Follow TDD workflow for all new features.
+
+See `@.claude/rules/tdd.md` for complete workflow: Write tests first → Confirm failure → Commit separately → Implement → Confirm passing
+
+Quick reference:
+```bash
+# 1. Write integration test first (shell script in tests/)
+# 2. Confirm test fails
+# 3. Commit test: git commit -m "Add tests for [endpoint]"
+# 4. Implement feature in FPPStreamPlugin.cpp
+# 5. make clean && make
+# 6. Verify test passes: ./tests/run_tests.sh
+```
+
+## Code Review Workflow
+
+**Before pushing ANY branch, run**: `/code-review`
+
+This will:
+1. Analyze all changes in your branch
+2. Identify P1-P6 performance issues, S1-S4 security issues
+3. Post findings as PR comments (when PR exists)
+4. Review results with you interactively
+
+After review:
+- Discuss findings and prioritize fixes
+- Create fix plan together (address P1-P3 issues immediately)
+- Complete pre-PR checklist
+
+**Pre-PR checklist**: `@.claude/rules/pre-pr-checklist.md`
+
+**Quick pre-PR commands**:
+```bash
+make clean && make              # Build plugin
+./tests/run_tests.sh            # All 54 tests pass
+grep -n "sleep\|usleep" src/*.cpp # Check for blocking calls
+```
+
 ## Project Structure
 
 ```
@@ -87,40 +106,23 @@ curl -X POST http://localhost:32322/api/plugin/fpp-stream-scan
 ├── scripts/
 │   ├── fpp_install.sh          # FPP install hook
 │   └── fpp_uninstall.sh        # FPP uninstall hook
-├── status.php                  # FPP web UI status page
-├── about.php                   # FPP web UI about page
 ├── Makefile                    # Build configuration
-├── pluginInfo.json             # FPP plugin metadata
-└── .claude/rules/              # Claude Code rules (see below)
+└── .claude/rules/              # Claude Code rules
 ```
 
 ## Documentation
 
-For detailed information, reference these documents using `@` syntax:
+For detailed information, reference using `@` syntax:
 
 ### Core Documentation
 - `@README.md` - Getting started, installation, API documentation
 - `@.claude/rules/plugin.md` - FPP patterns, C++ best practices, deferred processing
 
 ### Code Review
+- `@.claude/rules/tdd.md` - Test-driven development workflow
+- `@.claude/rules/pre-pr-checklist.md` - Complete pre-PR checklist
 - `@.claude/rules/code-review.md` - Critical issues (P1-P6), testing requirements
 - `@.claude/rules/security.md` - Security rules (S1-S4), path validation, input sanitization
-
-## Code Review Rules
-
-When reviewing PRs or writing code, follow these rules:
-
-- `@.claude/rules/plugin.md` - C++ patterns, FPP integration, performance
-- `@.claude/rules/code-review.md` - Critical issues (P1-P6), testing requirements
-- `@.claude/rules/security.md` - Security requirements (S1-S4), path validation
-
-## Technology Stack
-
-- **Language:** C++17
-- **Build System:** Make with FPP SDK
-- **Dependencies:** libcurl, libjsoncpp, libhttpserver, OpenSSL
-- **FPP Version:** 9.0 or later
-- **Testing:** Shell-based integration tests (54 checks)
 
 ## API Endpoints
 
@@ -141,45 +143,20 @@ When reviewing PRs or writing code, follow these rules:
 ⏳ **Performance** - Has critical issues P1-P3 (see code-review.md)
 ⏳ **MultiSync Tests** - 0% coverage (needs tests)
 
-## Test Coverage
+## Technology Stack
 
-- **Overall:** 72% (54 tests / 75 possible)
-- **HTTP Endpoints:** 100% (14/14 tests)
-- **Security:** 100% (9/9 tests)
-- **Edge Cases:** 83% (10/12 tests)
-- **File Sync:** Good (5 tests)
-- **MultiSync/Timing:** 0% (0 tests) ⚠️
-- **Configuration:** 0% (0 tests) ⚠️
+- **Language:** C++17
+- **Build System:** Make with FPP SDK
+- **Dependencies:** libcurl, libjsoncpp, libhttpserver, OpenSSL
+- **FPP Version:** 9.0 or later
+- **Testing:** Shell-based integration tests (54 checks)
 
 ## Related Repositories
 
-**Local Paths:**
-- **Plugin** (this repo): `/Users/aaron/Documents/code_repos/fpp-stream/fpp-plugin`
-- **Backend**: `/Users/aaron/Documents/code_repos/fpp-stream` (parent repo)
-- **iOS App**: `/Users/aaron/Documents/code_repos/fpp-stream-ios`
-
-**GitHub:**
-- **Plugin**: https://github.com/abrazier/fpp-stream-plugin
-- **Backend**: https://github.com/RunOnYourOwn/fpp-stream
+- **Backend**: https://github.com/RunOnYourOwn/fpp-stream (parent repo)
 - **iOS App**: https://github.com/RunOnYourOwn/fpp-stream-ios
 - **FPP**: https://github.com/FalconChristmas/fpp
 
-## Getting Help
-
-- **Plugin Repo:** https://github.com/abrazier/fpp-stream-plugin
-- **Issues:** https://github.com/abrazier/fpp-stream-plugin/issues
-- **CI/CD:** `.github/workflows/ci.yml`
-
-## Maintaining This Documentation
-
-**Update CLAUDE.md when:**
-- Completing major features (Claude has full context)
-- Claude repeatedly asks for the same information
-- Code review reveals undocumented patterns
-- C++ patterns or FPP integration changes
-
-**Update README.md** when plugin API or installation process changes. Include documentation updates in the same PR as code changes.
-
 ---
 
-**Last Updated:** January 2026 | **Version:** 1.0 | **License:** MIT
+**Last Updated**: January 2026 | **Version**: 1.0 | **License**: MIT
