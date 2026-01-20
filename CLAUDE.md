@@ -160,12 +160,23 @@ See `@.claude/rules/code-review.md` and `@.claude/rules/security.md` for full de
 - **MultiSync/Timing:** 0% (0 tests) ⚠️
 - **Configuration:** 0% (0 tests) ⚠️
 
+## Related Repositories
+
+**Local Paths:**
+- **Plugin** (this repo): `/Users/aaron/Documents/code_repos/fpp-stream/fpp-plugin`
+- **Backend**: `/Users/aaron/Documents/code_repos/fpp-stream` (parent repo)
+- **iOS App**: `/Users/aaron/Documents/code_repos/fpp-stream-ios`
+
+**GitHub:**
+- **Plugin**: https://github.com/abrazier/fpp-stream-plugin
+- **Backend**: https://github.com/RunOnYourOwn/fpp-stream
+- **iOS App**: https://github.com/RunOnYourOwn/fpp-stream-ios
+- **FPP**: https://github.com/FalconChristmas/fpp
+
 ## Getting Help
 
 - **Plugin Repo:** https://github.com/abrazier/fpp-stream-plugin
 - **Issues:** https://github.com/abrazier/fpp-stream-plugin/issues
-- **Backend Repo:** https://github.com/RunOnYourOwn/fpp-stream
-- **FPP Documentation:** https://github.com/FalconChristmas/fpp
 - **CI/CD:** `.github/workflows/ci.yml`
 
 ---
