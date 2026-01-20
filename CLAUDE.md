@@ -170,6 +170,16 @@ When reviewing PRs or writing code, follow these rules:
 - **Issues:** https://github.com/abrazier/fpp-stream-plugin/issues
 - **CI/CD:** `.github/workflows/ci.yml`
 
+## Maintaining This Documentation
+
+**Update CLAUDE.md when:**
+- Completing major features (Claude has full context)
+- Claude repeatedly asks for the same information
+- Code review reveals undocumented patterns
+- C++ patterns or FPP integration changes
+
+**Update README.md** when plugin API or installation process changes. Include documentation updates in the same PR as code changes.
+
 ---
 
 **Last Updated:** January 2026 | **Version:** 1.0 | **License:** MIT
