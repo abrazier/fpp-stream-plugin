@@ -41,6 +41,7 @@ jobs:
           required_files=(
             "Makefile"
             "pluginInfo.json"
+            "callbacks.sh"
             "README.md"
             "src/FPPStreamPlugin.cpp"
             "scripts/fpp_install.sh"
@@ -140,6 +141,7 @@ jobs:
           
           # Check shell scripts are executable and have valid syntax
           scripts=(
+            "callbacks.sh"
             "scripts/fpp_install.sh"
             "scripts/fpp_uninstall.sh"
             "tests/run_tests.sh"

@@ -285,6 +285,47 @@ test_play_song_playlist_not_found() {
     return 1
 }
 
+# Test: Playlist endpoint returns correct playlist name (regression for off-by-one)
+test_playlist_name_correct() {
+    print_test "/fpp-stream/playlist/{name} returns correct playlist_name field"
+
+    # Create a temporary test playlist
+    PLAYLIST_DIR="/home/fpp/media/playlists"
+    TEST_PLAYLIST_NAME="test_path_check_$(date +%s)"
+    TEST_PLAYLIST_FILE="${PLAYLIST_DIR}/${TEST_PLAYLIST_NAME}.json"
+
+    # Create a minimal playlist JSON
+    if [ -d "$PLAYLIST_DIR" ] && [ -w "$PLAYLIST_DIR" ]; then
+        echo '{"name":"test","mainPlaylist":[],"playlistInfo":{"total_duration":0}}' > "$TEST_PLAYLIST_FILE"
+    else
+        print_skip "Cannot write to playlist directory"
+        return 0
+    fi
+
+    # Query the playlist and verify the name field
+    HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" \
+        "${BASE_URL}/fpp-stream/playlist/${TEST_PLAYLIST_NAME}")
+    RESPONSE=$(cat /tmp/response.json)
+
+    # Cleanup
+    rm -f "$TEST_PLAYLIST_FILE" 2>/dev/null || true
+
+    if [ "$HTTP_CODE" = "200" ]; then
+        # Verify playlist_name does NOT have a leading "/"
+        RETURNED_NAME=$(echo "$RESPONSE" | jq -r '.playlist_name' 2>/dev/null)
+        if [ "$RETURNED_NAME" = "$TEST_PLAYLIST_NAME" ]; then
+            print_pass "Playlist name returned correctly (no leading /)"
+            return 0
+        else
+            print_fail "Playlist name mismatch: expected '$TEST_PLAYLIST_NAME', got '$RETURNED_NAME'"
+            return 1
+        fi
+    fi
+
+    print_fail "Expected 200 for test playlist, got HTTP $HTTP_CODE. Response: $RESPONSE"
+    return 1
+}
+
 # Test: Unknown endpoint returns 404
 test_unknown_get_endpoint() {
     print_test "Unknown GET endpoint returns 404"
@@ -346,6 +387,7 @@ main() {
     test_scan_endpoint || true
     test_playlists_endpoint || true
     test_playlist_not_found || true
+    test_playlist_name_correct || true
     test_register_missing_url || true
     test_register_valid || true
     test_register_invalid_json || true
