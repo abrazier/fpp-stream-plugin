@@ -333,16 +333,19 @@ function triggerScan() {
             btn.disabled = false;
             btn.textContent = 'Scan Music Directory';
             if (data.status === 'ok') {
-                result.innerHTML = '<span class="text-success">Scan complete</span>';
+                var msg = data.total_files + ' file(s) found';
+                if (data.new_files > 0) msg += ', ' + data.new_files + ' new';
+                if (data.deleted_files > 0) msg += ', ' + data.deleted_files + ' deleted';
+                result.innerHTML = '<span class="text-success">' + msg + '</span>';
             } else {
-                result.innerHTML = '<span class="text-danger">Scan failed</span>';
+                result.innerHTML = '<span class="text-danger">Scan failed (could not open directory)</span>';
             }
-            setTimeout(function() { result.textContent = ''; }, 5000);
+            setTimeout(function() { result.textContent = ''; }, 8000);
         })
-        .catch(function() {
+        .catch(function(err) {
             btn.disabled = false;
             btn.textContent = 'Scan Music Directory';
-            result.innerHTML = '<span class="text-danger">Error</span>';
+            result.innerHTML = '<span class="text-danger">Error: ' + err.message + '</span>';
         });
 }
 
