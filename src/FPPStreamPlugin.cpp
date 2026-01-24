@@ -126,6 +126,8 @@ private:
     std::atomic<int> fileCreatedEvents{0};
     std::atomic<int> fileModifiedEvents{0};
     std::atomic<int> fileDeletedEvents{0};
+    std::atomic<int> syncSuccessCount{0};
+    std::atomic<int> syncFailCount{0};
 
     // Inotify for music directory monitoring (handles IN_CREATE, IN_DELETE, IN_MOVED_TO)
     int musicDirInotifyFd_ = -1;
@@ -1611,6 +1613,7 @@ private:
                     LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to sync after %d attempts, giving up: %s\n",
                             retries, filepath.c_str());
                     syncRetryCount.erase(filepath);
+                    syncFailCount++;
                 } else if (filesToSync.size() < configMaxQueueSize_) {
                     filesToSync.insert(filepath);
                     LogInfo(VB_PLUGIN, "FPP Stream Plugin: Re-queued for retry %d/%d: %s\n",
@@ -1618,9 +1621,11 @@ private:
                 } else {
                     LogWarn(VB_PLUGIN, "FPP Stream Plugin: Cannot re-queue (queue full): %s\n", filepath.c_str());
                     syncRetryCount.erase(filepath);
+                    syncFailCount++;
                 }
             } else {
                 // Success - clear retry counter
+                syncSuccessCount++;
                 std::lock_guard<std::mutex> lock(filesToSyncMutex);
                 syncRetryCount.erase(filepath);
             }
@@ -1750,20 +1755,43 @@ private:
             result["metrics"]["file_created_events"] = fileCreatedEvents.load();
             result["metrics"]["file_modified_events"] = fileModifiedEvents.load();
             result["metrics"]["file_deleted_events"] = fileDeletedEvents.load();
+            result["metrics"]["sync_success_count"] = syncSuccessCount.load();
+            result["metrics"]["sync_fail_count"] = syncFailCount.load();
             {
                 std::lock_guard<std::mutex> lock(monitoredFilesMutex);
                 result["metrics"]["files_being_monitored"] = (int)monitoredFiles.size();
+            }
+
+            // Queue sizes (current utilization)
+            result["queues"] = Json::Value(Json::objectValue);
+            {
+                std::lock_guard<std::mutex> lock(filesToSyncMutex);
+                result["queues"]["files_to_sync"] = (int)filesToSync.size();
+            }
+            {
+                std::lock_guard<std::mutex> lock(filesToMonitorMutex);
+                result["queues"]["files_to_monitor"] = (int)filesToMonitor.size();
+            }
+            {
+                std::lock_guard<std::mutex> lock(filesToRemoveMutex);
+                result["queues"]["files_to_remove"] = (int)filesToRemove.size();
+            }
+            {
+                std::lock_guard<std::mutex> lock(filesToDeleteFromBackendMutex);
+                result["queues"]["files_to_delete"] = (int)filesToDeleteFromBackend.size();
             }
 
             // Configuration section - shows current configuration values
             result["config"] = Json::Value(Json::objectValue);
             result["config"]["deferred_monitor_interval_ms"] = configDeferredMonitorIntervalMs_;
             result["config"]["file_sync_interval_ms"] = configFileSyncIntervalMs_;
+            result["config"]["media_sync_throttle_ms"] = configMediaSyncThrottleMs_;
             result["config"]["max_queue_size"] = (Json::UInt64)configMaxQueueSize_;
             result["config"]["read_buffer_size"] = (Json::UInt64)configReadBufferSize_;
             result["config"]["curl_timeout_s"] = (Json::Int64)configCurlTimeout_;
             result["config"]["curl_connect_timeout_s"] = (Json::Int64)configCurlConnectTimeout_;
             result["config"]["max_sync_retries"] = configMaxSyncRetries_;
+            result["config"]["music_dir"] = musicDir_;
             result["config"]["backend_url"] = backendUrl_;
             result["config"]["backend_registered"] = backendRegistered_;
         } else if (path == "/fpp-stream-scan") {

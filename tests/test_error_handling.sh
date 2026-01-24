@@ -61,6 +61,9 @@ test_no_backend_registered() {
 test_unreachable_backend() {
     print_test "Registering unreachable backend doesn't crash plugin"
 
+    # Wait for any prior rate limit window to expire (5s cooldown)
+    sleep 6
+
     # Register with an unreachable URL
     HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" \
         -X POST \
@@ -256,6 +259,9 @@ test_file_sync_with_bad_backend() {
         print_pass "Skipped (no write access)"
         return 0
     fi
+
+    # Wait for any prior rate limit window to expire (5s cooldown)
+    sleep 6
 
     # Register an unreachable backend
     curl -s -X POST \

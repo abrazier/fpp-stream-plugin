@@ -326,6 +326,76 @@ test_playlist_name_correct() {
     return 1
 }
 
+# Test: Status endpoint returns queue health data
+test_status_queues() {
+    print_test "/fpp-stream-status contains queue health data"
+
+    RESPONSE=$(curl -s "${BASE_URL}/fpp-stream-status")
+
+    REQUIRED_QUEUES=("files_to_sync" "files_to_monitor" "files_to_remove" "files_to_delete")
+
+    for queue in "${REQUIRED_QUEUES[@]}"; do
+        if ! echo "$RESPONSE" | jq -e ".queues.${queue} >= 0" > /dev/null 2>&1; then
+            print_fail "Missing queue metric: ${queue}"
+            return 1
+        fi
+    done
+
+    print_pass "All queue health metrics present"
+    return 0
+}
+
+# Test: Status endpoint returns sync success/fail counters
+test_status_sync_counters() {
+    print_test "/fpp-stream-status contains sync success/fail counters"
+
+    RESPONSE=$(curl -s "${BASE_URL}/fpp-stream-status")
+
+    if ! echo "$RESPONSE" | jq -e '.metrics.sync_success_count >= 0' > /dev/null 2>&1; then
+        print_fail "Missing metric: sync_success_count"
+        return 1
+    fi
+
+    if ! echo "$RESPONSE" | jq -e '.metrics.sync_fail_count >= 0' > /dev/null 2>&1; then
+        print_fail "Missing metric: sync_fail_count"
+        return 1
+    fi
+
+    print_pass "Sync success/fail counters present"
+    return 0
+}
+
+# Test: Status endpoint config includes all expected fields
+test_status_config_complete() {
+    print_test "/fpp-stream-status config contains all expected fields"
+
+    RESPONSE=$(curl -s "${BASE_URL}/fpp-stream-status")
+
+    REQUIRED_CONFIG=(
+        "deferred_monitor_interval_ms"
+        "file_sync_interval_ms"
+        "media_sync_throttle_ms"
+        "max_queue_size"
+        "read_buffer_size"
+        "curl_timeout_s"
+        "curl_connect_timeout_s"
+        "max_sync_retries"
+        "music_dir"
+        "backend_url"
+        "backend_registered"
+    )
+
+    for field in "${REQUIRED_CONFIG[@]}"; do
+        if ! echo "$RESPONSE" | jq -e ".config.${field}" > /dev/null 2>&1; then
+            print_fail "Missing config field: ${field}"
+            return 1
+        fi
+    done
+
+    print_pass "All config fields present (${#REQUIRED_CONFIG[@]} fields)"
+    return 0
+}
+
 # Test: Unknown endpoint returns 404
 test_unknown_get_endpoint() {
     print_test "Unknown GET endpoint returns 404"
@@ -383,6 +453,9 @@ main() {
     # Run all tests
     test_status_endpoint || true
     test_status_metrics || true
+    test_status_queues || true
+    test_status_sync_counters || true
+    test_status_config_complete || true
     test_timing_endpoint || true
     test_scan_endpoint || true
     test_playlists_endpoint || true

@@ -296,6 +296,9 @@ test_empty_backend_url() {
 test_rate_limiting_register() {
     print_test "Registration endpoint rate limits rapid changes"
 
+    # Wait for any prior rate limit window to expire (5s cooldown)
+    sleep 6
+
     # First registration should succeed
     HTTP_CODE_1=$(curl -s -o /tmp/response.json -w "%{http_code}" \
         -X POST \

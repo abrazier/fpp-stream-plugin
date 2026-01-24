@@ -14,6 +14,12 @@ $menuEntries = Array(
 		'wrap' => 1
 	),
 	Array(
+		'text' => 'FPP Stream Settings',
+		'type' => 'content',
+		'page' => 'settings.php',
+		'wrap' => 1
+	),
+	Array(
 		'text' => 'FPP Stream - About',
 		'type' => 'help',
 		'page' => 'about.php',

@@ -85,6 +85,9 @@ calculate_checksum() {
 test_register_backend() {
     print_test "Register backend with FPP plugin"
 
+    # Wait for any prior rate limit window to expire (5s cooldown)
+    sleep 6
+
     HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" \
         -X POST \
         -H "Content-Type: application/json" \
