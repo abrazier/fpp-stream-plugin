@@ -106,34 +106,40 @@ jobs:
           
           echo "✅ Makefile structure looks valid"
 
-      - name: Check C++ source syntax (basic)
+      - name: Check C++ source basics
         run: |
-          echo "Checking C++ source file syntax..."
+          echo "Checking C++ source file..."
 
-          # Check if g++ is available (should be pre-installed on self-hosted runner)
-          if ! command -v g++ &> /dev/null; then
-            echo "⚠️  g++ not found, skipping C++ syntax check"
-            echo "Please install g++ on your self-hosted runner: apt-get install g++"
-            exit 0
+          # Note: Full compilation requires FPP SDK headers (fpp-pch.h, etc.)
+          # which are only available inside the FPP Docker container.
+          # Real build + test happens in the backend repo CI (fpp-stream/ci.yml)
+          # which compiles the plugin inside Docker and runs all 54 integration tests.
+
+          # Check file is not empty and has expected structure
+          if [ ! -s "src/FPPStreamPlugin.cpp" ]; then
+            echo "❌ FPPStreamPlugin.cpp is empty"
+            exit 1
           fi
 
-          # Try to compile with syntax-only check (will fail due to missing FPP headers, but catches syntax errors)
-          # Use -fsyntax-only to only check syntax, not link
-          if g++ -fsyntax-only -std=c++17 -I/usr/include -c src/FPPStreamPlugin.cpp -o /dev/null 2>&1 | head -20; then
-            echo "✅ No obvious syntax errors (note: will fail on FPP-specific includes, which is expected)"
-          else
-            # Check if errors are just missing includes (expected) vs actual syntax errors
-            ERRORS=$(g++ -fsyntax-only -std=c++17 -I/usr/include -c src/FPPStreamPlugin.cpp -o /dev/null 2>&1)
-            if echo "$ERRORS" | grep -q "fatal error:.*No such file or directory"; then
-              echo "✅ Syntax check passed (missing FPP headers expected in CI environment)"
-            elif echo "$ERRORS" | grep -qE "(error:|syntax error)"; then
-              echo "❌ Syntax errors found:"
-              echo "$ERRORS" | head -20
+          # Verify key class/function definitions exist (catches accidental deletions)
+          REQUIRED_SYMBOLS=(
+            "class FPPStreamPlugin"
+            "syncFileToBackend"
+            "handleGetRequest"
+            "handlePostRequest"
+            "processDeferredFileSync"
+            "calculateChecksumFromBuffer"
+          )
+
+          for symbol in "${REQUIRED_SYMBOLS[@]}"; do
+            if ! grep -q "$symbol" src/FPPStreamPlugin.cpp; then
+              echo "❌ Missing expected symbol: $symbol"
               exit 1
-            else
-              echo "✅ No syntax errors detected"
             fi
-          fi
+          done
+
+          echo "✅ C++ source contains all expected symbols"
+          echo "   (Full compilation tested in backend CI via Docker)"
 
       - name: Validate shell scripts
         run: |
