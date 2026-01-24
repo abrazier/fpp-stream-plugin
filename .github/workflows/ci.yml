@@ -211,33 +211,56 @@ jobs:
         if: always()
         run: |
           SUMMARY="## Plugin Validation Results\n\n"
+          SUMMARY+="| Check | Status |\n"
+          SUMMARY+="|-------|--------|\n"
 
           TOTAL_PASSED=0
           TOTAL_FAILED=0
 
-          declare -A CHECKS=(
-            ["File Structure"]="${{ steps.file-structure.outcome }}"
-            ["pluginInfo.json"]="${{ steps.plugin-info.outcome }}"
-            ["Makefile"]="${{ steps.makefile.outcome }}"
-            ["C++ Source Symbols"]="${{ steps.cpp-source.outcome }}"
-            ["Shell Script Syntax"]="${{ steps.shell-scripts.outcome }}"
-          )
+          # File Structure
+          if [ "${{ steps.file-structure.outcome }}" = "success" ]; then
+            SUMMARY+="| File Structure | :white_check_mark: Passed |\n"
+            TOTAL_PASSED=$((TOTAL_PASSED + 1))
+          else
+            SUMMARY+="| File Structure | :x: Failed |\n"
+            TOTAL_FAILED=$((TOTAL_FAILED + 1))
+          fi
 
-          SUMMARY+="| Check | Status |\n"
-          SUMMARY+="|-------|--------|\n"
+          # pluginInfo.json
+          if [ "${{ steps.plugin-info.outcome }}" = "success" ]; then
+            SUMMARY+="| pluginInfo.json | :white_check_mark: Passed |\n"
+            TOTAL_PASSED=$((TOTAL_PASSED + 1))
+          else
+            SUMMARY+="| pluginInfo.json | :x: Failed |\n"
+            TOTAL_FAILED=$((TOTAL_FAILED + 1))
+          fi
 
-          for check in "File Structure" "pluginInfo.json" "Makefile" "C++ Source Symbols" "Shell Script Syntax"; do
-            outcome="${CHECKS[$check]}"
-            if [ "$outcome" = "success" ]; then
-              SUMMARY+="| ${check} | :white_check_mark: Passed |\n"
-              TOTAL_PASSED=$((TOTAL_PASSED + 1))
-            elif [ "$outcome" = "failure" ]; then
-              SUMMARY+="| ${check} | :x: Failed |\n"
-              TOTAL_FAILED=$((TOTAL_FAILED + 1))
-            else
-              SUMMARY+="| ${check} | :warning: ${outcome} |\n"
-            fi
-          done
+          # Makefile
+          if [ "${{ steps.makefile.outcome }}" = "success" ]; then
+            SUMMARY+="| Makefile | :white_check_mark: Passed |\n"
+            TOTAL_PASSED=$((TOTAL_PASSED + 1))
+          else
+            SUMMARY+="| Makefile | :x: Failed |\n"
+            TOTAL_FAILED=$((TOTAL_FAILED + 1))
+          fi
+
+          # C++ Source Symbols
+          if [ "${{ steps.cpp-source.outcome }}" = "success" ]; then
+            SUMMARY+="| C++ Source Symbols | :white_check_mark: Passed |\n"
+            TOTAL_PASSED=$((TOTAL_PASSED + 1))
+          else
+            SUMMARY+="| C++ Source Symbols | :x: Failed |\n"
+            TOTAL_FAILED=$((TOTAL_FAILED + 1))
+          fi
+
+          # Shell Script Syntax
+          if [ "${{ steps.shell-scripts.outcome }}" = "success" ]; then
+            SUMMARY+="| Shell Script Syntax | :white_check_mark: Passed |\n"
+            TOTAL_PASSED=$((TOTAL_PASSED + 1))
+          else
+            SUMMARY+="| Shell Script Syntax | :x: Failed |\n"
+            TOTAL_FAILED=$((TOTAL_FAILED + 1))
+          fi
 
           SUMMARY+="\n"
           if [ "$TOTAL_FAILED" -gt 0 ]; then
