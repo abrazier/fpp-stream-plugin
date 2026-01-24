@@ -1013,12 +1013,21 @@ private:
         }
     }
     
-    void scanAndMonitorMusicDirectory(const std::string& dirPath) {
+    struct ScanResult {
+        int totalFiles = 0;
+        int newFiles = 0;
+        int deletedFiles = 0;
+        int totalMonitored = 0;
+        bool success = false;
+    };
+
+    ScanResult scanAndMonitorMusicDirectory(const std::string& dirPath) {
+        ScanResult scanResult;
         LogDebug(VB_PLUGIN, "FPP Stream Plugin: Starting directory scan: %s\n", dirPath.c_str());
         DIR* dir = opendir(dirPath.c_str());
         if (!dir) {
             LogWarn(VB_PLUGIN, "FPP Stream Plugin: Cannot open music directory: %s\n", dirPath.c_str());
-            return;
+            return scanResult;
         }
         LogDebug(VB_PLUGIN, "FPP Stream Plugin: Directory opened successfully, starting to read entries\n");
         
@@ -1115,6 +1124,11 @@ private:
         // Summary logging (keep as LogInfo for important information)
         {
             std::lock_guard<std::mutex> lock(monitoredFilesMutex);
+            scanResult.totalFiles = totalFilesFound;
+            scanResult.newFiles = newFilesFound;
+            scanResult.deletedFiles = (int)deletedFiles.size();
+            scanResult.totalMonitored = (int)monitoredFiles.size();
+            scanResult.success = true;
             if (newFilesFound > 0 || deletedFiles.size() > 0) {
                 LogInfo(VB_PLUGIN, "FPP Stream Plugin: Directory scan complete - found %d total audio file(s), %d new file(s), %d deleted file(s), monitoring %d total\n",
                         totalFilesFound, newFilesFound, (int)deletedFiles.size(), (int)monitoredFiles.size());
@@ -1123,6 +1137,7 @@ private:
                         (int)monitoredFiles.size());
             }
         }
+        return scanResult;
     }
     
     void processDeferredFileMonitoring() {
@@ -1798,11 +1813,14 @@ private:
             // Manual trigger for directory scan
             std::string musicDir = FPP_DIR_MUSIC("");
             LogInfo(VB_PLUGIN, "FPP Stream Plugin: Manual directory scan triggered via API\n");
-            scanAndMonitorMusicDirectory(musicDir);
+            ScanResult scan = scanAndMonitorMusicDirectory(musicDir);
             result["plugin"] = "fpp-stream";
             result["version"] = "0.1.0";
-            result["status"] = "ok";
-            result["message"] = "Directory scan completed";
+            result["status"] = scan.success ? "ok" : "error";
+            result["total_files"] = scan.totalFiles;
+            result["new_files"] = scan.newFiles;
+            result["deleted_files"] = scan.deletedFiles;
+            result["total_monitored"] = scan.totalMonitored;
         } else if (path == "/fpp-stream-timing") {
             // Timing/sync data endpoint
             Json::Value status;
