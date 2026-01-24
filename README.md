@@ -31,7 +31,7 @@ A plugin for [Falcon Player (FPP)](https://falconchristmas.com/) that enables sy
 
 ```bash
 cd /home/fpp/media/plugins
-git clone https://github.com/abrazier/fpp-stream-plugin.git
+git clone https://github.com/RunOnYourOwn/fpp-stream-plugin.git
 cd fpp-stream-plugin
 make SRCDIR=/opt/fpp/src
 ```
@@ -177,13 +177,13 @@ MIT License - See LICENSE file for details.
 
 ## Contributing
 
-Issues and pull requests welcome at [GitHub](https://github.com/abrazier/fpp-stream-plugin).
+Issues and pull requests welcome at [GitHub](https://github.com/RunOnYourOwn/fpp-stream-plugin).
 
 Before making major changes, please open an issue to discuss your proposed changes.
 
 ## Support
 
-- **Issues**: https://github.com/abrazier/fpp-stream-plugin/issues
+- **Issues**: https://github.com/RunOnYourOwn/fpp-stream-plugin/issues
 - **FPP Documentation**: https://falconchristmas.com/
 - **FPP Forums**: https://www.falconchristmas.com/forum/
 
