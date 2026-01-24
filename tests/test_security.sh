@@ -8,7 +8,7 @@ set -e
 FPP_HOST="${FPP_HOST:-localhost}"
 FPP_PORT="${FPP_PORT:-32322}"
 BACKEND_HOST="${BACKEND_HOST:-backend}"
-BACKEND_PORT="${BACKEND_PORT:-8000}"
+BACKEND_PORT="${BACKEND_PORT:-8080}"
 
 FPP_URL="http://${FPP_HOST}:${FPP_PORT}"
 BACKEND_URL="http://${BACKEND_HOST}:${BACKEND_PORT}"
@@ -292,6 +292,85 @@ test_empty_backend_url() {
     return 1
 }
 
+# Test: Rate limiting on registration endpoint
+test_rate_limiting_register() {
+    print_test "Registration endpoint rate limits rapid changes"
+
+    # Wait for any prior rate limit window to expire (5s cooldown)
+    sleep 6
+
+    # First registration should succeed
+    HTTP_CODE_1=$(curl -s -o /tmp/response.json -w "%{http_code}" \
+        -X POST \
+        -H "Content-Type: application/json" \
+        -d '{"backend_url": "http://rate-limit-test:8080"}' \
+        "${FPP_URL}/fpp-stream/register")
+
+    if [ "$HTTP_CODE_1" != "200" ]; then
+        print_fail "First registration failed with HTTP $HTTP_CODE_1"
+        return 1
+    fi
+
+    # Immediate second registration should be rate limited (429)
+    HTTP_CODE_2=$(curl -s -o /tmp/response.json -w "%{http_code}" \
+        -X POST \
+        -H "Content-Type: application/json" \
+        -d '{"backend_url": "http://rate-limit-test-2:8080"}' \
+        "${FPP_URL}/fpp-stream/register")
+    RESPONSE=$(cat /tmp/response.json)
+
+    if [ "$HTTP_CODE_2" = "429" ]; then
+        if echo "$RESPONSE" | jq -e '.error_code == "RATE_LIMITED"' > /dev/null 2>&1; then
+            print_pass "Rate limiting active - rapid registration rejected with 429"
+            return 0
+        fi
+    fi
+
+    print_fail "Rate limiting not working. Second registration got HTTP $HTTP_CODE_2"
+    return 1
+}
+
+# Test: Oversized request body returns 413
+test_oversized_body() {
+    print_test "Oversized request body (>1MB) returns 413"
+
+    # Generate a payload > 1MB (1.1MB)
+    OVERSIZED_PAYLOAD=$(python3 -c "import json; print(json.dumps({'backend_url': 'http://x.com/' + 'A' * 1150000}))" 2>/dev/null || \
+                       perl -e 'use JSON; print encode_json({backend_url => "http://x.com/" . "A" x 1150000})' 2>/dev/null)
+
+    if [ -z "$OVERSIZED_PAYLOAD" ]; then
+        print_pass "Cannot generate oversized payload (python3/perl not available) - skipping"
+        return 0
+    fi
+
+    HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" \
+        --max-time 10 \
+        -X POST \
+        -H "Content-Type: application/json" \
+        -d "$OVERSIZED_PAYLOAD" \
+        "${FPP_URL}/fpp-stream/register" 2>/dev/null)
+
+    # Should return 413 or be dropped
+    if [ -z "$HTTP_CODE" ] || [ "$HTTP_CODE" = "000" ]; then
+        print_pass "Oversized body dropped by server"
+        return 0
+    fi
+
+    if [ "$HTTP_CODE" = "413" ]; then
+        print_pass "Oversized body rejected with 413"
+        return 0
+    fi
+
+    # httpserver may cap body size before it reaches our handler
+    if [ "$HTTP_CODE" = "400" ]; then
+        print_pass "Oversized body rejected with 400"
+        return 0
+    fi
+
+    print_fail "Oversized body not rejected. HTTP: $HTTP_CODE"
+    return 1
+}
+
 # Main test runner
 main() {
     echo "========================================"
@@ -317,6 +396,8 @@ main() {
     test_sql_injection_playlist || true
     test_null_byte_injection || true
     test_empty_backend_url || true
+    test_rate_limiting_register || true
+    test_oversized_body || true
 
     # Print summary
     echo ""

@@ -8,7 +8,7 @@ set -e
 FPP_HOST="${FPP_HOST:-localhost}"
 FPP_PORT="${FPP_PORT:-32322}"
 BACKEND_HOST="${BACKEND_HOST:-backend}"
-BACKEND_PORT="${BACKEND_PORT:-8000}"
+BACKEND_PORT="${BACKEND_PORT:-8080}"
 
 FPP_URL="http://${FPP_HOST}:${FPP_PORT}"
 BACKEND_URL="http://${BACKEND_HOST}:${BACKEND_PORT}"
@@ -84,6 +84,9 @@ calculate_checksum() {
 # Test: Register backend with plugin
 test_register_backend() {
     print_test "Register backend with FPP plugin"
+
+    # Wait for any prior rate limit window to expire (5s cooldown)
+    sleep 6
 
     HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" \
         -X POST \

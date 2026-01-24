@@ -17,6 +17,7 @@
 #include <iomanip>
 #include <vector>
 #include <algorithm>
+#include <chrono>
 #include "common.h"
 #include "Plugin.h"
 #include "Plugins.h"
@@ -70,6 +71,9 @@ static const int DEFAULT_MAX_SYNC_RETRIES = 3;                  // Number of syn
 // Media sync timing configuration
 static const int DEFAULT_MEDIA_SYNC_THROTTLE_MS = 250;          // Send timing updates every 250ms (more responsive than PulseMesh's 500ms)
 
+// Input validation limits
+static constexpr size_t MAX_REQUEST_BODY_SIZE = 1024 * 1024;    // 1MB max POST body
+
 // Template helper to get typed value from environment variable with default
 template<typename T>
 static T getEnvValue(const char* name, T defaultValue, T (*converter)(const std::string&)) {
@@ -122,6 +126,8 @@ private:
     std::atomic<int> fileCreatedEvents{0};
     std::atomic<int> fileModifiedEvents{0};
     std::atomic<int> fileDeletedEvents{0};
+    std::atomic<int> syncSuccessCount{0};
+    std::atomic<int> syncFailCount{0};
 
     // Inotify for music directory monitoring (handles IN_CREATE, IN_DELETE, IN_MOVED_TO)
     int musicDirInotifyFd_ = -1;
@@ -134,12 +140,18 @@ private:
     std::mutex filesToSyncMutex;
 
     // File deletion notification queue (deferred to avoid blocking FileMonitor callbacks)
-    std::vector<std::string> filesToDeleteFromBackend;
+    std::set<std::string> filesToDeleteFromBackend;
     std::mutex filesToDeleteFromBackendMutex;
+
+    // Retry counter for failed file syncs (tracks attempts per file path)
+    std::map<std::string, int> syncRetryCount;
+    // Note: protected by filesToSyncMutex (same lock as filesToSync)
 
     // Backend URL configuration
     std::string backendUrl_;
     bool backendRegistered_;
+    std::chrono::steady_clock::time_point lastRegistrationTime_;
+    static constexpr int MIN_REGISTRATION_INTERVAL_SEC = 5;
 
     // Persistent /dev/null file handle for curl stderr redirection
     // Opened once at plugin initialization and kept open for lifetime
@@ -172,6 +184,10 @@ public:
         configCurlConnectTimeout_ = getEnvLong("FPP_STREAM_CURL_CONNECT_TIMEOUT", DEFAULT_CURL_CONNECT_TIMEOUT);
         configMaxSyncRetries_ = getEnvInt("FPP_STREAM_MAX_SYNC_RETRIES", DEFAULT_MAX_SYNC_RETRIES);
         configMediaSyncThrottleMs_ = getEnvInt("FPP_STREAM_MEDIA_SYNC_THROTTLE_MS", DEFAULT_MEDIA_SYNC_THROTTLE_MS);
+        if (configMediaSyncThrottleMs_ < 1) {
+            LogWarn(VB_PLUGIN, "FPP Stream Plugin: Media sync throttle %d ms is invalid, clamping to 1 ms\n", configMediaSyncThrottleMs_);
+            configMediaSyncThrottleMs_ = 1;
+        }
 
         LogInfo(VB_PLUGIN, "FPP Stream Plugin: Configuration loaded:\n");
         LogInfo(VB_PLUGIN, "  - Deferred monitor interval: %d ms\n", configDeferredMonitorIntervalMs_);
@@ -249,12 +265,12 @@ public:
         // Sync existing files to backend (queue them for sync)
         {
             std::lock_guard<std::mutex> lock(monitoredFilesMutex);
+            std::lock_guard<std::mutex> syncLock(filesToSyncMutex);
             for (const auto& filepath : monitoredFiles) {
-                std::lock_guard<std::mutex> syncLock(filesToSyncMutex);
                 filesToSync.insert(filepath);
             }
             if (!monitoredFiles.empty()) {
-                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Queued %d existing file(s) for sync to backend\n", 
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Queued %d existing file(s) for sync to backend\n",
                         (int)monitoredFiles.size());
             }
         }
@@ -458,6 +474,7 @@ private:
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, jsonStr.c_str());
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
         curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);  // Disable redirects (SSRF prevention)
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, 2L);  // Short timeout for sync events
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 1L);
         
@@ -819,7 +836,7 @@ private:
                 bool isBeingDeleted = false;
                 {
                     std::lock_guard<std::mutex> deleteLock(filesToDeleteFromBackendMutex);
-                    isBeingDeleted = (std::find(filesToDeleteFromBackend.begin(), filesToDeleteFromBackend.end(), filepath) != filesToDeleteFromBackend.end());
+                    isBeingDeleted = (filesToDeleteFromBackend.count(filepath) > 0);
                 }
                 if (!isBeingDeleted) {
                     std::lock_guard<std::mutex> lock(filesToSyncMutex);
@@ -852,7 +869,7 @@ private:
                             LogWarn(VB_PLUGIN, "FPP Stream Plugin: Delete queue full (%zu files), dropping oldest entry\n", filesToDeleteFromBackend.size());
                             filesToDeleteFromBackend.erase(filesToDeleteFromBackend.begin());
                         }
-                        filesToDeleteFromBackend.push_back(filepath);
+                        filesToDeleteFromBackend.insert(filepath);
                     }
                     
                     // Queue file for deferred removal to avoid deadlock
@@ -896,8 +913,8 @@ private:
         // Queue backend deletion notification
         {
             std::lock_guard<std::mutex> deleteLock(filesToDeleteFromBackendMutex);
-            // Check for duplicates
-            if (std::find(filesToDeleteFromBackend.begin(), filesToDeleteFromBackend.end(), filepath) != filesToDeleteFromBackend.end()) {
+            // std::set handles deduplication automatically
+            if (filesToDeleteFromBackend.count(filepath) > 0) {
                 LogDebug(VB_PLUGIN, "FPP Stream Plugin: File %s already queued for deletion, skipping duplicate\n", filepath.c_str());
                 return;
             }
@@ -905,7 +922,7 @@ private:
                 LogWarn(VB_PLUGIN, "FPP Stream Plugin: Delete queue full (%zu files), dropping oldest entry\n", filesToDeleteFromBackend.size());
                 filesToDeleteFromBackend.erase(filesToDeleteFromBackend.begin());
             }
-            filesToDeleteFromBackend.push_back(filepath);
+            filesToDeleteFromBackend.insert(filepath);
         }
 
         LogDebug(VB_PLUGIN, "FPP Stream Plugin: Queued %s for backend deletion\n", filepath.c_str());
@@ -1238,6 +1255,51 @@ private:
 #endif
     }
     
+    // Calculate SHA256 checksum from an in-memory buffer
+    std::string calculateChecksumFromBuffer(const std::vector<char>& buffer) {
+#ifdef HAS_OPENSSL
+        EVP_MD_CTX* ctx = EVP_MD_CTX_new();
+        if (!ctx) {
+            LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to create EVP_MD_CTX for buffer checksum\n");
+            return "";
+        }
+
+        if (EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr) != 1) {
+            LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to initialize SHA256 digest for buffer\n");
+            EVP_MD_CTX_free(ctx);
+            return "";
+        }
+
+        if (!buffer.empty()) {
+            if (EVP_DigestUpdate(ctx, buffer.data(), buffer.size()) != 1) {
+                LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to update SHA256 digest for buffer\n");
+                EVP_MD_CTX_free(ctx);
+                return "";
+            }
+        }
+
+        unsigned char hash[EVP_MAX_MD_SIZE];
+        unsigned int hashLen = 0;
+        if (EVP_DigestFinal_ex(ctx, hash, &hashLen) != 1) {
+            LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to finalize SHA256 digest for buffer\n");
+            EVP_MD_CTX_free(ctx);
+            return "";
+        }
+
+        EVP_MD_CTX_free(ctx);
+
+        std::ostringstream oss;
+        oss << std::hex << std::setfill('0');
+        for (unsigned int i = 0; i < hashLen; i++) {
+            oss << std::setw(2) << static_cast<unsigned>(hash[i]);
+        }
+        return oss.str();
+#else
+        LogWarn(VB_PLUGIN, "FPP Stream Plugin: OpenSSL not available, cannot calculate checksum\n");
+        return "";
+#endif
+    }
+
     // Sync file to backend
     bool syncFileToBackend(const std::string& filepath) {
         if (!backendRegistered_ || backendUrl_.empty()) {
@@ -1245,75 +1307,37 @@ private:
             return false;
         }
         
-        // 1. Calculate SHA256 checksum
-        std::string checksum = calculateChecksum(filepath);
-        if (checksum.empty()) {
-            LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to calculate checksum for %s\n", filepath.c_str());
-            return false;
-        }
-        
-        // 2. Get file size and filename
-        struct stat fileStat;
-        if (stat(filepath.c_str(), &fileStat) != 0) {
-            LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to stat file: %s\n", filepath.c_str());
-            return false;
-        }
-        size_t fileSize = fileStat.st_size;
-        
-        // Extract filename from path
-        std::string filename = filepath.substr(filepath.find_last_of("/\\") + 1);
-        
-        // 3. Read file into memory
+        // 1. Read file into memory (single read for both checksum and upload)
         std::ifstream file(filepath, std::ios::binary | std::ios::ate);
         if (!file.is_open()) {
             LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to open file: %s\n", filepath.c_str());
             return false;
         }
-        
-        size_t size = file.tellg();
+
+        size_t fileSize = file.tellg();
         file.seekg(0, std::ios::beg);
 
-        std::vector<char> buffer(size);
-        file.read(buffer.data(), size);
+        std::vector<char> buffer(fileSize);
+        file.read(buffer.data(), fileSize);
 
-        // Verify read was successful
-        if (!file || static_cast<size_t>(file.gcount()) != size) {
+        if (!file || static_cast<size_t>(file.gcount()) != fileSize) {
             LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to read file completely: %s (expected %zu bytes, got %zu)\n",
-                    filepath.c_str(), size, static_cast<size_t>(file.gcount()));
+                    filepath.c_str(), fileSize, static_cast<size_t>(file.gcount()));
             file.close();
             return false;
         }
         file.close();
-        
-        // 4. Build multipart/form-data manually
-        std::ostringstream body;
-        std::string boundary = "----WebKitFormBoundary" + std::to_string(time(nullptr));
-        
-        // File field
-        body << "--" << boundary << "\r\n";
-        body << "Content-Disposition: form-data; name=\"file\"; filename=\"" << filename << "\"\r\n";
-        body << "Content-Type: application/octet-stream\r\n\r\n";
-        body.write(buffer.data(), size);
-        body << "\r\n";
-        
-        // Filename field
-        body << "--" << boundary << "\r\n";
-        body << "Content-Disposition: form-data; name=\"filename\"\r\n\r\n";
-        body << filename << "\r\n";
-        
-        // Checksum field
-        body << "--" << boundary << "\r\n";
-        body << "Content-Disposition: form-data; name=\"checksum\"\r\n\r\n";
-        body << checksum << "\r\n";
-        
-        // File size field
-        body << "--" << boundary << "\r\n";
-        body << "Content-Disposition: form-data; name=\"file_size\"\r\n\r\n";
-        body << fileSize << "\r\n";
-        
-        // End boundary
-        body << "--" << boundary << "--\r\n";
-        
+
+        // 2. Calculate checksum from buffer (no second file read)
+        std::string checksum = calculateChecksumFromBuffer(buffer);
+        if (checksum.empty()) {
+            LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to calculate checksum for %s\n", filepath.c_str());
+            return false;
+        }
+
+        // 3. Extract filename from path
+        std::string filename = filepath.substr(filepath.find_last_of("/\\") + 1);
+
         std::string url = backendUrl_ + "/api/v1/files/sync";
         
 #ifdef HAS_CURL
@@ -1326,7 +1350,8 @@ private:
         }
         
         // Ensure curl handle is properly configured for thread-safe use
-        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);  // Disable signals for thread safety
+        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);  // Disable redirects (SSRF prevention)
         
         // Use modern MIME API (curl 7.56.0+) instead of deprecated curl_formadd
         curl_mime *mime = curl_mime_init(curl);
@@ -1337,11 +1362,12 @@ private:
         }
         
         curl_mimepart *part;
-        
-        // Add file field
+
+        // Add file field (use buffer data, not curl_mime_filedata which would re-read the file)
         part = curl_mime_addpart(mime);
         curl_mime_name(part, "file");
-        curl_mime_filedata(part, filepath.c_str());
+        curl_mime_data(part, buffer.data(), buffer.size());
+        curl_mime_filename(part, filename.c_str());
         
         // Add filename field
         part = curl_mime_addpart(mime);
@@ -1363,23 +1389,13 @@ private:
         curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
         curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime);
 
-        // CRITICAL: Prevent curl from using signals (can cause crashes in multi-threaded code)
-        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-
         // Completely disable ALL curl output to prevent fwrite crashes
-        // The crash occurs because curl tries to write to stderr which may be invalid
-        // in the FPP timer callback context
         curl_easy_setopt(curl, CURLOPT_VERBOSE, 0L);
         curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 1L);
 
-        // Redirect stderr to /dev/null at file descriptor level BEFORE any curl operations
-        // This is more reliable than CURLOPT_STDERR because it affects the underlying fd
-        int saved_stderr = -1;
-        int devnull_fd = open("/dev/null", O_WRONLY);
-        if (devnull_fd >= 0) {
-            saved_stderr = dup(STDERR_FILENO);
-            dup2(devnull_fd, STDERR_FILENO);
-            close(devnull_fd);
+        // Redirect curl's stderr to /dev/null using persistent handle (thread-safe)
+        if (devnull_handle_) {
+            curl_easy_setopt(curl, CURLOPT_STDERR, devnull_handle_);
         }
 
         // Set error buffer to capture errors (doesn't use FILE*)
@@ -1412,15 +1428,11 @@ private:
         curl_mime_free(mime);
         curl_easy_cleanup(curl);
 
-        // Restore stderr AFTER curl is completely done
-        if (saved_stderr >= 0) {
-            dup2(saved_stderr, STDERR_FILENO);
-            close(saved_stderr);
-        }
-
-        // Fix curl error 23 false positive: if HTTP 200, ignore curl write errors
-        // Files sync successfully even when curl reports error 23 "Failed writing received data"
-        bool success = (response_code == 200) || (res == CURLE_OK && response_code == 200);
+        // Consider success if curl completed OK with HTTP 200, or if we got HTTP 200
+        // despite curl error 23 (CURLE_WRITE_ERROR) which is a false positive when
+        // our write callback caps response size
+        bool success = (res == CURLE_OK && response_code == 200) ||
+                       (res == CURLE_WRITE_ERROR && response_code == 200);
 
         if (success) {
             // Parse response to check for errors (only if we have data)
@@ -1456,23 +1468,8 @@ private:
         
         return false;
 #else
-        // Fallback to urlPost (won't work for multipart, but try anyway)
-        std::string bodyStr = body.str();
-        std::string result;
-        bool success = urlPost(url, bodyStr, result);
-        
-        if (success) {
-            // Parse response to check for errors
-            Json::Value response;
-            if (LoadJsonFromString(result, response)) {
-                if (response.isMember("status") && response["status"].asString() == "ok") {
-                    LogInfo(VB_PLUGIN, "FPP Stream Plugin: Successfully synced file %s\n", filename.c_str());
-                    return true;
-                }
-            }
-        }
-        
-        LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to sync file %s (libcurl not available, urlPost doesn't support multipart)\n", filename.c_str());
+        // Fallback without curl - urlPost doesn't support multipart file uploads
+        LogWarn(VB_PLUGIN, "FPP Stream Plugin: Cannot sync file %s (libcurl not available)\n", filename.c_str());
         return false;
 #endif
     }
@@ -1546,7 +1543,7 @@ private:
         {
             std::lock_guard<std::mutex> lock(filesToDeleteFromBackendMutex);
             if (!filesToDeleteFromBackend.empty()) {
-                filesToDelete = filesToDeleteFromBackend;
+                filesToDelete.assign(filesToDeleteFromBackend.begin(), filesToDeleteFromBackend.end());
                 filesToDeleteFromBackend.clear();
                 LogInfo(VB_PLUGIN, "FPP Stream Plugin: Processing %d file deletion(s)\n", (int)filesToDelete.size());
             }
@@ -1595,43 +1592,42 @@ private:
             LogInfo(VB_PLUGIN, "FPP Stream Plugin: Syncing %d file(s) to backend\n", (int)filesToProcess.size());
         }
 
-        // Process each file
+        // Process each file (one attempt per timer invocation, no blocking)
         for (const auto& filepath : filesToProcess) {
             // Check if file still exists before trying to sync
             struct stat fileStat;
             if (stat(filepath.c_str(), &fileStat) != 0) {
                 LogDebug(VB_PLUGIN, "FPP Stream Plugin: File no longer exists, skipping: %s\n", filepath.c_str());
+                std::lock_guard<std::mutex> lock(filesToSyncMutex);
+                syncRetryCount.erase(filepath);
                 continue;
             }
 
-            // Retry logic with exponential backoff
-            bool success = false;
-
-            for (int attempt = 0; attempt < configMaxSyncRetries_ && !success; attempt++) {
-                if (attempt > 0) {
-                    int delay = 1 << (attempt - 1);
-                    LogInfo(VB_PLUGIN, "FPP Stream Plugin: Retry %d/%d for %s (waiting %ds)\n",
-                            attempt + 1, configMaxSyncRetries_, filepath.c_str(), delay);
-                    sleep(delay);
-                }
-
-                success = syncFileToBackend(filepath);
-            }
+            bool success = syncFileToBackend(filepath);
 
             if (!success) {
-                LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to sync after %d attempts: %s\n",
-                        configMaxSyncRetries_, filepath.c_str());
-                // Re-queue for later retry if file still exists
-                struct stat retryStat;
-                if (stat(filepath.c_str(), &retryStat) == 0) {
-                    std::lock_guard<std::mutex> lock(filesToSyncMutex);
-                    if (filesToSync.size() < configMaxQueueSize_) {
-                        filesToSync.insert(filepath);
-                        LogInfo(VB_PLUGIN, "FPP Stream Plugin: Re-queued for retry: %s\n", filepath.c_str());
-                    } else {
-                        LogWarn(VB_PLUGIN, "FPP Stream Plugin: Cannot re-queue (queue full): %s\n", filepath.c_str());
-                    }
+                // Re-queue for later retry without blocking (next timer invocation)
+                std::lock_guard<std::mutex> lock(filesToSyncMutex);
+                int retries = ++syncRetryCount[filepath];
+                if (retries >= configMaxSyncRetries_) {
+                    LogWarn(VB_PLUGIN, "FPP Stream Plugin: Failed to sync after %d attempts, giving up: %s\n",
+                            retries, filepath.c_str());
+                    syncRetryCount.erase(filepath);
+                    syncFailCount++;
+                } else if (filesToSync.size() < configMaxQueueSize_) {
+                    filesToSync.insert(filepath);
+                    LogInfo(VB_PLUGIN, "FPP Stream Plugin: Re-queued for retry %d/%d: %s\n",
+                            retries, configMaxSyncRetries_, filepath.c_str());
+                } else {
+                    LogWarn(VB_PLUGIN, "FPP Stream Plugin: Cannot re-queue (queue full): %s\n", filepath.c_str());
+                    syncRetryCount.erase(filepath);
+                    syncFailCount++;
                 }
+            } else {
+                // Success - clear retry counter
+                syncSuccessCount++;
+                std::lock_guard<std::mutex> lock(filesToSyncMutex);
+                syncRetryCount.erase(filepath);
             }
         }
     }
@@ -1741,8 +1737,8 @@ private:
             result["playlists"] = listPlaylists();
         }
         // Handle /fpp-stream/playlist/{name} (get specific playlist)
-        else if (path.find("/fpp-stream/playlist/") == 0 && path.length() > 20) {
-            std::string playlistName = path.substr(20); // Skip "/fpp-stream/playlist/" (20 chars)
+        else if (path.find("/fpp-stream/playlist/") == 0 && path.length() > 21) {
+            std::string playlistName = path.substr(21); // Skip "/fpp-stream/playlist/" (21 chars)
             // URL decode if needed (for now assume no encoding)
             if (!getPlaylistContents(playlistName, result)) {
                 return jsonError("Playlist not found", "PLAYLIST_NOT_FOUND", 404);
@@ -1759,20 +1755,43 @@ private:
             result["metrics"]["file_created_events"] = fileCreatedEvents.load();
             result["metrics"]["file_modified_events"] = fileModifiedEvents.load();
             result["metrics"]["file_deleted_events"] = fileDeletedEvents.load();
+            result["metrics"]["sync_success_count"] = syncSuccessCount.load();
+            result["metrics"]["sync_fail_count"] = syncFailCount.load();
             {
                 std::lock_guard<std::mutex> lock(monitoredFilesMutex);
                 result["metrics"]["files_being_monitored"] = (int)monitoredFiles.size();
+            }
+
+            // Queue sizes (current utilization)
+            result["queues"] = Json::Value(Json::objectValue);
+            {
+                std::lock_guard<std::mutex> lock(filesToSyncMutex);
+                result["queues"]["files_to_sync"] = (int)filesToSync.size();
+            }
+            {
+                std::lock_guard<std::mutex> lock(filesToMonitorMutex);
+                result["queues"]["files_to_monitor"] = (int)filesToMonitor.size();
+            }
+            {
+                std::lock_guard<std::mutex> lock(filesToRemoveMutex);
+                result["queues"]["files_to_remove"] = (int)filesToRemove.size();
+            }
+            {
+                std::lock_guard<std::mutex> lock(filesToDeleteFromBackendMutex);
+                result["queues"]["files_to_delete"] = (int)filesToDeleteFromBackend.size();
             }
 
             // Configuration section - shows current configuration values
             result["config"] = Json::Value(Json::objectValue);
             result["config"]["deferred_monitor_interval_ms"] = configDeferredMonitorIntervalMs_;
             result["config"]["file_sync_interval_ms"] = configFileSyncIntervalMs_;
+            result["config"]["media_sync_throttle_ms"] = configMediaSyncThrottleMs_;
             result["config"]["max_queue_size"] = (Json::UInt64)configMaxQueueSize_;
             result["config"]["read_buffer_size"] = (Json::UInt64)configReadBufferSize_;
             result["config"]["curl_timeout_s"] = (Json::Int64)configCurlTimeout_;
             result["config"]["curl_connect_timeout_s"] = (Json::Int64)configCurlConnectTimeout_;
             result["config"]["max_sync_retries"] = configMaxSyncRetries_;
+            result["config"]["music_dir"] = musicDir_;
             result["config"]["backend_url"] = backendUrl_;
             result["config"]["backend_registered"] = backendRegistered_;
         } else if (path == "/fpp-stream-scan") {
@@ -1876,8 +1895,11 @@ private:
         if (path == "/fpp-stream/register") {
             // Parse JSON request body
             std::string content = std::string(req.get_content());
+            if (content.size() > MAX_REQUEST_BODY_SIZE) {
+                return jsonError("Request body too large", "BODY_TOO_LARGE", 413);
+            }
             Json::Value request;
-            
+
             if (!LoadJsonFromString(content, request)) {
                 return jsonError("Invalid JSON in request body", "INVALID_JSON");
             }
@@ -1901,9 +1923,18 @@ private:
                 return jsonError("backend_url must use http:// or https:// protocol", "INVALID_PROTOCOL");
             }
 
+            // Rate limit registration changes
+            auto now = std::chrono::steady_clock::now();
+            auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+                now - lastRegistrationTime_).count();
+            if (backendRegistered_ && elapsed < MIN_REGISTRATION_INTERVAL_SEC) {
+                return jsonError("Registration rate limited, try again later", "RATE_LIMITED", 429);
+            }
+
             // Update backend URL and mark as registered
             backendUrl_ = url;
             backendRegistered_ = true;
+            lastRegistrationTime_ = std::chrono::steady_clock::now();
             LogInfo(VB_PLUGIN, "FPP Stream Plugin: Backend registered with URL: %s\n", backendUrl_.c_str());
             
             // Log queue size after registration
@@ -1922,6 +1953,9 @@ private:
         else if (path == "/fpp-stream/play-song") {
             // Parse JSON request body
             std::string content = std::string(req.get_content());
+            if (content.size() > MAX_REQUEST_BODY_SIZE) {
+                return jsonError("Request body too large", "BODY_TOO_LARGE", 413);
+            }
             Json::Value request;
 
             if (!LoadJsonFromString(content, request)) {

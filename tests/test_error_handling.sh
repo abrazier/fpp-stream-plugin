@@ -8,7 +8,7 @@ set -e
 FPP_HOST="${FPP_HOST:-localhost}"
 FPP_PORT="${FPP_PORT:-32322}"
 BACKEND_HOST="${BACKEND_HOST:-backend}"
-BACKEND_PORT="${BACKEND_PORT:-8000}"
+BACKEND_PORT="${BACKEND_PORT:-8080}"
 
 FPP_URL="http://${FPP_HOST}:${FPP_PORT}"
 BACKEND_URL="http://${BACKEND_HOST}:${BACKEND_PORT}"
@@ -60,6 +60,9 @@ test_no_backend_registered() {
 # Test: Register with unreachable backend URL
 test_unreachable_backend() {
     print_test "Registering unreachable backend doesn't crash plugin"
+
+    # Wait for any prior rate limit window to expire (5s cooldown)
+    sleep 6
 
     # Register with an unreachable URL
     HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" \
@@ -256,6 +259,9 @@ test_file_sync_with_bad_backend() {
         print_pass "Skipped (no write access)"
         return 0
     fi
+
+    # Wait for any prior rate limit window to expire (5s cooldown)
+    sleep 6
 
     # Register an unreachable backend
     curl -s -X POST \

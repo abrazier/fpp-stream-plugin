@@ -202,13 +202,13 @@ test_register_valid() {
     HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" \
         -X POST \
         -H "Content-Type: application/json" \
-        -d '{"backend_url": "http://test-backend:8000"}' \
+        -d '{"backend_url": "http://test-backend:8080"}' \
         "${BASE_URL}/fpp-stream/register")
     RESPONSE=$(cat /tmp/response.json)
 
     if [ "$HTTP_CODE" = "200" ]; then
         if echo "$RESPONSE" | jq -e '.status == "registered"' > /dev/null 2>&1; then
-            if echo "$RESPONSE" | jq -e '.backend_url == "http://test-backend:8000"' > /dev/null 2>&1; then
+            if echo "$RESPONSE" | jq -e '.backend_url == "http://test-backend:8080"' > /dev/null 2>&1; then
                 print_pass "Register endpoint accepts valid registration"
                 return 0
             fi
@@ -285,6 +285,117 @@ test_play_song_playlist_not_found() {
     return 1
 }
 
+# Test: Playlist endpoint returns correct playlist name (regression for off-by-one)
+test_playlist_name_correct() {
+    print_test "/fpp-stream/playlist/{name} returns correct playlist_name field"
+
+    # Create a temporary test playlist
+    PLAYLIST_DIR="/home/fpp/media/playlists"
+    TEST_PLAYLIST_NAME="test_path_check_$(date +%s)"
+    TEST_PLAYLIST_FILE="${PLAYLIST_DIR}/${TEST_PLAYLIST_NAME}.json"
+
+    # Create a minimal playlist JSON
+    if [ -d "$PLAYLIST_DIR" ] && [ -w "$PLAYLIST_DIR" ]; then
+        echo '{"name":"test","mainPlaylist":[],"playlistInfo":{"total_duration":0}}' > "$TEST_PLAYLIST_FILE"
+    else
+        print_skip "Cannot write to playlist directory"
+        return 0
+    fi
+
+    # Query the playlist and verify the name field
+    HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" \
+        "${BASE_URL}/fpp-stream/playlist/${TEST_PLAYLIST_NAME}")
+    RESPONSE=$(cat /tmp/response.json)
+
+    # Cleanup
+    rm -f "$TEST_PLAYLIST_FILE" 2>/dev/null || true
+
+    if [ "$HTTP_CODE" = "200" ]; then
+        # Verify playlist_name does NOT have a leading "/"
+        RETURNED_NAME=$(echo "$RESPONSE" | jq -r '.playlist_name' 2>/dev/null)
+        if [ "$RETURNED_NAME" = "$TEST_PLAYLIST_NAME" ]; then
+            print_pass "Playlist name returned correctly (no leading /)"
+            return 0
+        else
+            print_fail "Playlist name mismatch: expected '$TEST_PLAYLIST_NAME', got '$RETURNED_NAME'"
+            return 1
+        fi
+    fi
+
+    print_fail "Expected 200 for test playlist, got HTTP $HTTP_CODE. Response: $RESPONSE"
+    return 1
+}
+
+# Test: Status endpoint returns queue health data
+test_status_queues() {
+    print_test "/fpp-stream-status contains queue health data"
+
+    RESPONSE=$(curl -s "${BASE_URL}/fpp-stream-status")
+
+    REQUIRED_QUEUES=("files_to_sync" "files_to_monitor" "files_to_remove" "files_to_delete")
+
+    for queue in "${REQUIRED_QUEUES[@]}"; do
+        if ! echo "$RESPONSE" | jq -e ".queues.${queue} >= 0" > /dev/null 2>&1; then
+            print_fail "Missing queue metric: ${queue}"
+            return 1
+        fi
+    done
+
+    print_pass "All queue health metrics present"
+    return 0
+}
+
+# Test: Status endpoint returns sync success/fail counters
+test_status_sync_counters() {
+    print_test "/fpp-stream-status contains sync success/fail counters"
+
+    RESPONSE=$(curl -s "${BASE_URL}/fpp-stream-status")
+
+    if ! echo "$RESPONSE" | jq -e '.metrics.sync_success_count >= 0' > /dev/null 2>&1; then
+        print_fail "Missing metric: sync_success_count"
+        return 1
+    fi
+
+    if ! echo "$RESPONSE" | jq -e '.metrics.sync_fail_count >= 0' > /dev/null 2>&1; then
+        print_fail "Missing metric: sync_fail_count"
+        return 1
+    fi
+
+    print_pass "Sync success/fail counters present"
+    return 0
+}
+
+# Test: Status endpoint config includes all expected fields
+test_status_config_complete() {
+    print_test "/fpp-stream-status config contains all expected fields"
+
+    RESPONSE=$(curl -s "${BASE_URL}/fpp-stream-status")
+
+    REQUIRED_CONFIG=(
+        "deferred_monitor_interval_ms"
+        "file_sync_interval_ms"
+        "media_sync_throttle_ms"
+        "max_queue_size"
+        "read_buffer_size"
+        "curl_timeout_s"
+        "curl_connect_timeout_s"
+        "max_sync_retries"
+        "music_dir"
+        "backend_url"
+        "backend_registered"
+    )
+
+    for field in "${REQUIRED_CONFIG[@]}"; do
+        if ! echo "$RESPONSE" | jq -e ".config.${field}" > /dev/null 2>&1; then
+            print_fail "Missing config field: ${field}"
+            return 1
+        fi
+    done
+
+    print_pass "All config fields present (${#REQUIRED_CONFIG[@]} fields)"
+    return 0
+}
+
 # Test: Unknown endpoint returns 404
 test_unknown_get_endpoint() {
     print_test "Unknown GET endpoint returns 404"
@@ -342,10 +453,14 @@ main() {
     # Run all tests
     test_status_endpoint || true
     test_status_metrics || true
+    test_status_queues || true
+    test_status_sync_counters || true
+    test_status_config_complete || true
     test_timing_endpoint || true
     test_scan_endpoint || true
     test_playlists_endpoint || true
     test_playlist_not_found || true
+    test_playlist_name_correct || true
     test_register_missing_url || true
     test_register_valid || true
     test_register_invalid_json || true
