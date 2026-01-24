@@ -1,5 +1,5 @@
 <?php
-// FPP Stream Plugin - Main Status & Settings Page
+// FPP Stream Plugin - Main Page (Status, Settings, About)
 
 // Fetch current status from the plugin API
 $possibleUrls = [
@@ -44,7 +44,7 @@ if (!empty($usedUrl)) {
 
 <div class="container-fluid" id="fpp-stream-status-page">
     <h2>FPP Stream Plugin</h2>
-    <p class="text-muted small">Synchronized audio streaming for your light show</p>
+    <p class="text-muted small">Synchronized audio streaming for your light show. Mobile devices stream audio perfectly in sync with your sequences via MultiSync timing.</p>
 
     <?php if (empty($status)): ?>
         <div class="alert alert-warning">
@@ -108,7 +108,7 @@ if (!empty($usedUrl)) {
         </div>
     </div>
 
-    <!-- File Sync Row -->
+    <!-- File Sync & Actions Row -->
     <div class="row mt-3">
         <div class="col-md-6">
             <div class="card">
@@ -157,73 +157,116 @@ if (!empty($usedUrl)) {
             <div class="card">
                 <div class="card-header"><h5 class="mb-0">Actions</h5></div>
                 <div class="card-body">
-                    <button class="btn btn-primary btn-sm" id="btnScanNow" onclick="triggerScan()">
-                        Scan Music Directory
-                    </button>
-                    <span id="scanResult" class="ms-2 small"></span>
-                    <p class="small text-muted mt-2 mb-0">
+                    <div style="margin-bottom: 10px;">
+                        <button class="btn btn-primary btn-sm" id="btnScanNow" onclick="triggerScan()">Scan Music Directory</button>
+                        <span id="scanResult" class="ms-2 small"></span>
+                    </div>
+                    <p class="small text-muted" style="margin-bottom: 15px;">
                         Re-scans the music directory and queues any new files for sync to the backend.
                     </p>
-                    <hr>
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" id="autoRefresh" checked>
-                        <label class="form-check-label small" for="autoRefresh">Auto-refresh (10s)</label>
+                    <div style="border-top: 1px solid #dee2e6; padding-top: 10px;">
+                        <label style="cursor: pointer; font-size: 0.85em;">
+                            <input type="checkbox" id="autoRefresh" checked style="margin-right: 5px; vertical-align: middle;">
+                            Auto-refresh (10s)
+                        </label>
+                        <br>
+                        <span class="text-muted" style="font-size: 0.8em;" id="lastRefresh"></span>
                     </div>
-                    <small class="text-muted" id="lastRefresh"></small>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Configuration -->
+    <!-- Settings -->
     <div class="row mt-3">
         <div class="col-12">
             <div class="card">
-                <div class="card-header">
-                    <h5 class="mb-0 d-inline">Configuration</h5>
-                    <button class="btn btn-sm btn-outline-secondary float-end" type="button" data-bs-toggle="collapse" data-bs-target="#configDetails">
-                        Show Details
-                    </button>
-                </div>
+                <div class="card-header"><h5 class="mb-0">Settings</h5></div>
                 <div class="card-body">
-                    <?php if (!empty($config)): ?>
-                        <table class="table table-sm small mb-0">
-                            <tr><th>File Sync Interval:</th><td><?= ($config['file_sync_interval_ms'] ?? 0) / 1000 ?>s</td>
-                                <th>Media Sync Throttle:</th><td><?= $config['media_sync_throttle_ms'] ?? 0 ?>ms</td></tr>
-                            <tr><th>Curl Timeout:</th><td><?= $config['curl_timeout_s'] ?? 0 ?>s</td>
-                                <th>Connect Timeout:</th><td><?= $config['curl_connect_timeout_s'] ?? 0 ?>s</td></tr>
-                            <tr><th>Max Retries:</th><td><?= $config['max_sync_retries'] ?? 0 ?></td>
-                                <th>Max Queue Size:</th><td><?= $config['max_queue_size'] ?? 0 ?></td></tr>
-                        </table>
-                    <?php else: ?>
-                        <p class="text-muted small mb-0">Configuration unavailable (plugin not responding)</p>
-                    <?php endif; ?>
-
-                    <div class="collapse mt-3" id="configDetails">
-                        <h6>How to Change Settings</h6>
-                        <p class="small">
-                            Edit <code>/home/fpp/media/config/plugin.fpp-stream-plugin</code> and restart FPPD.
-                            All settings are optional &mdash; defaults work for most setups.
-                        </p>
-                        <table class="table table-sm table-hover small">
-                            <thead>
-                                <tr><th>Environment Variable</th><th>Default</th><th>Description</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr><td><code>FPP_STREAM_FILE_SYNC_INTERVAL_MS</code></td><td>5000 ms</td><td>How often pending files are uploaded to the backend</td></tr>
-                                <tr><td><code>FPP_STREAM_MEDIA_SYNC_THROTTLE_MS</code></td><td>250 ms</td><td>Minimum interval between timing updates during playback</td></tr>
-                                <tr><td><code>FPP_STREAM_DEFERRED_MONITOR_INTERVAL_MS</code></td><td>100 ms</td><td>File watch processing frequency</td></tr>
-                                <tr><td><code>FPP_STREAM_CURL_TIMEOUT</code></td><td>30 s</td><td>Max time for a file upload request</td></tr>
-                                <tr><td><code>FPP_STREAM_CURL_CONNECT_TIMEOUT</code></td><td>10 s</td><td>Max time to connect to the backend</td></tr>
-                                <tr><td><code>FPP_STREAM_MAX_SYNC_RETRIES</code></td><td>3</td><td>Retry count for failed file syncs</td></tr>
-                                <tr><td><code>FPP_STREAM_MAX_QUEUE_SIZE</code></td><td>1000</td><td>Max files in any processing queue</td></tr>
-                                <tr><td><code>FPP_STREAM_READ_BUFFER_SIZE</code></td><td>16384 bytes</td><td>Buffer size for checksum calculation</td></tr>
-                                <tr><td><code>FPP_STREAM_BACKEND_URL</code></td><td><em>none</em></td><td>Override backend URL (skips registration)</td></tr>
-                            </tbody>
-                        </table>
-                        <details class="mt-2">
-                            <summary class="small text-muted">Example config file</summary>
-                            <pre class="bg-dark text-light p-2 rounded small mt-1"># /home/fpp/media/config/plugin.fpp-stream-plugin
+                    <p class="small text-muted">
+                        All settings are configured via environment variables in
+                        <code>/home/fpp/media/config/plugin.fpp-stream-plugin</code>.
+                        Changes require an FPPD restart.
+                    </p>
+                    <table class="table table-sm table-hover small">
+                        <thead>
+                            <tr>
+                                <th>Setting</th>
+                                <th>Environment Variable</th>
+                                <th>Default</th>
+                                <th>Active</th>
+                                <th>Description</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>File Sync Interval</td>
+                                <td><code>FPP_STREAM_FILE_SYNC_INTERVAL_MS</code></td>
+                                <td>5000 ms</td>
+                                <td><?= !empty($config['file_sync_interval_ms']) ? htmlspecialchars($config['file_sync_interval_ms']) . ' ms' : '<span class="text-muted">-</span>' ?></td>
+                                <td>How often pending files are uploaded to the backend</td>
+                            </tr>
+                            <tr>
+                                <td>Media Sync Throttle</td>
+                                <td><code>FPP_STREAM_MEDIA_SYNC_THROTTLE_MS</code></td>
+                                <td>250 ms</td>
+                                <td><?= !empty($config['media_sync_throttle_ms']) ? htmlspecialchars($config['media_sync_throttle_ms']) . ' ms' : '<span class="text-muted">-</span>' ?></td>
+                                <td>Minimum interval between timing updates during playback</td>
+                            </tr>
+                            <tr>
+                                <td>Deferred Monitor Interval</td>
+                                <td><code>FPP_STREAM_DEFERRED_MONITOR_INTERVAL_MS</code></td>
+                                <td>100 ms</td>
+                                <td><?= !empty($config['deferred_monitor_interval_ms']) ? htmlspecialchars($config['deferred_monitor_interval_ms']) . ' ms' : '<span class="text-muted">-</span>' ?></td>
+                                <td>File watch processing frequency</td>
+                            </tr>
+                            <tr>
+                                <td>Curl Timeout</td>
+                                <td><code>FPP_STREAM_CURL_TIMEOUT</code></td>
+                                <td>30 s</td>
+                                <td><?= !empty($config['curl_timeout_s']) ? htmlspecialchars($config['curl_timeout_s']) . ' s' : '<span class="text-muted">-</span>' ?></td>
+                                <td>Max time for a file upload request</td>
+                            </tr>
+                            <tr>
+                                <td>Connect Timeout</td>
+                                <td><code>FPP_STREAM_CURL_CONNECT_TIMEOUT</code></td>
+                                <td>10 s</td>
+                                <td><?= !empty($config['curl_connect_timeout_s']) ? htmlspecialchars($config['curl_connect_timeout_s']) . ' s' : '<span class="text-muted">-</span>' ?></td>
+                                <td>Max time to connect to the backend</td>
+                            </tr>
+                            <tr>
+                                <td>Max Sync Retries</td>
+                                <td><code>FPP_STREAM_MAX_SYNC_RETRIES</code></td>
+                                <td>3</td>
+                                <td><?= !empty($config['max_sync_retries']) ? htmlspecialchars($config['max_sync_retries']) : '<span class="text-muted">-</span>' ?></td>
+                                <td>Retry count for failed file syncs</td>
+                            </tr>
+                            <tr>
+                                <td>Max Queue Size</td>
+                                <td><code>FPP_STREAM_MAX_QUEUE_SIZE</code></td>
+                                <td>1000</td>
+                                <td><?= !empty($config['max_queue_size']) ? htmlspecialchars($config['max_queue_size']) : '<span class="text-muted">-</span>' ?></td>
+                                <td>Max files in any processing queue</td>
+                            </tr>
+                            <tr>
+                                <td>Read Buffer Size</td>
+                                <td><code>FPP_STREAM_READ_BUFFER_SIZE</code></td>
+                                <td>16384 bytes</td>
+                                <td><?= !empty($config['read_buffer_size']) ? number_format($config['read_buffer_size'] / 1024, 0) . ' KB' : '<span class="text-muted">-</span>' ?></td>
+                                <td>Buffer size for checksum calculation</td>
+                            </tr>
+                            <tr>
+                                <td>Backend URL Override</td>
+                                <td><code>FPP_STREAM_BACKEND_URL</code></td>
+                                <td><em>none</em></td>
+                                <td><?= !empty($config['backend_url']) && !empty(getenv('FPP_STREAM_BACKEND_URL')) ? htmlspecialchars($config['backend_url']) : '<span class="text-muted">-</span>' ?></td>
+                                <td>Override backend URL (skips registration)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <details class="mt-2">
+                        <summary class="small text-muted" style="cursor: pointer;">Example config file</summary>
+                        <pre class="bg-dark text-light p-2 rounded small mt-1"># /home/fpp/media/config/plugin.fpp-stream-plugin
 # Uncomment and modify as needed. Restart FPPD after changes.
 
 #FPP_STREAM_FILE_SYNC_INTERVAL_MS=5000
@@ -231,26 +274,31 @@ if (!empty($usedUrl)) {
 #FPP_STREAM_CURL_TIMEOUT=30
 #FPP_STREAM_CURL_CONNECT_TIMEOUT=10
 #FPP_STREAM_MAX_SYNC_RETRIES=3</pre>
-                        </details>
-                    </div>
+                    </details>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Help -->
+    <!-- About -->
     <div class="row mt-3">
         <div class="col-12">
             <div class="card">
-                <div class="card-header"><h5 class="mb-0">How It Works</h5></div>
+                <div class="card-header"><h5 class="mb-0">About</h5></div>
                 <div class="card-body small">
+                    <table class="table table-sm mb-2" style="max-width: 400px;">
+                        <tr><th>Version:</th><td>1.0</td></tr>
+                        <tr><th>Author:</th><td>Aaron Brazier</td></tr>
+                        <tr><th>License:</th><td>MIT</td></tr>
+                        <tr><th>FPP Version:</th><td>9.0+</td></tr>
+                    </table>
+                    <p class="mb-1"><strong>How it works:</strong></p>
                     <ol class="mb-2">
                         <li>The plugin monitors your music folder and syncs audio files to the streaming backend</li>
                         <li>When a sequence plays, real-time timing data is sent to the backend via MultiSync</li>
                         <li>Mobile devices connect to the backend and receive synchronized audio</li>
                     </ol>
                     <p class="mb-0">
-                        <strong>Need help?</strong>
                         <a href="https://github.com/RunOnYourOwn/fpp-stream-plugin" target="_blank">Documentation</a> |
                         <a href="https://github.com/RunOnYourOwn/fpp-stream-plugin/issues" target="_blank">Report Issue</a>
                     </p>
@@ -270,7 +318,7 @@ if (!empty($usedUrl)) {
 
 <script>
 var refreshInterval = null;
-var scanBaseUrl = '<?= htmlspecialchars(str_replace("fpp-stream-status", "fpp-stream-scan", $usedUrl)) ?>';
+var scanBaseUrl = '<?= htmlspecialchars(parse_url(str_replace("fpp-stream-status", "fpp-stream-scan", $usedUrl), PHP_URL_PATH)) ?>';
 
 function triggerScan() {
     var btn = document.getElementById('btnScanNow');
