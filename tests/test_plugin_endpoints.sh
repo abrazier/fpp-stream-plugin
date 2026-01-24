@@ -386,7 +386,7 @@ test_status_config_complete() {
     )
 
     for field in "${REQUIRED_CONFIG[@]}"; do
-        if ! echo "$RESPONSE" | jq -e ".config.${field}" > /dev/null 2>&1; then
+        if ! echo "$RESPONSE" | jq -e ".config | has(\"${field}\")" > /dev/null 2>&1; then
             print_fail "Missing config field: ${field}"
             return 1
         fi
