@@ -138,8 +138,6 @@ $totalQueued = $syncQueue + $monitorQueue + $removeQueue + $deleteQueue;
                 </div>
                 <div class="text-end">
                     <button class="btn btn-primary btn-sm" id="btnScanNow" onclick="triggerScan()">Scan Music Directory</button>
-                    <br>
-                    <span id="scanResult" class="small"></span>
                 </div>
             </div>
         </div>
@@ -150,8 +148,9 @@ $totalQueued = $syncQueue + $monitorQueue + $removeQueue + $deleteQueue;
     <!-- Developer Settings -->
     <details class="mb-3">
         <summary class="small text-muted" style="cursor: pointer;"><strong>Developer Settings</strong> &mdash; Environment variable configuration reference</summary>
-        <div class="card mt-2">
-            <div class="card-body py-2">
+        <div class="settings mt-2">
+            <fieldset>
+                <legend>Environment Variables</legend>
                 <p class="small text-muted mb-2">
                     Configure in <code>/home/fpp/media/config/plugin.fpp-stream-plugin</code>. Restart FPPD after changes.
                 </p>
@@ -232,7 +231,7 @@ $totalQueued = $syncQueue + $monitorQueue + $removeQueue + $deleteQueue;
 #FPP_STREAM_CURL_CONNECT_TIMEOUT=10
 #FPP_STREAM_MAX_SYNC_RETRIES=3</pre>
                 </details>
-            </div>
+            </fieldset>
         </div>
     </details>
 
@@ -250,10 +249,8 @@ var scanBaseUrl = '<?= htmlspecialchars(parse_url(str_replace("fpp-stream-status
 
 function triggerScan() {
     var btn = document.getElementById('btnScanNow');
-    var result = document.getElementById('scanResult');
     btn.disabled = true;
     btn.textContent = 'Scanning...';
-    result.textContent = '';
 
     fetch(scanBaseUrl)
         .then(function(r) { return r.json(); })
@@ -264,16 +261,15 @@ function triggerScan() {
                 var msg = data.total_files + ' file(s) found';
                 if (data.new_files > 0) msg += ', ' + data.new_files + ' new';
                 if (data.deleted_files > 0) msg += ', ' + data.deleted_files + ' deleted';
-                result.innerHTML = '<span class="text-success">' + msg + '</span>';
+                $.jGrowl(msg, {header: 'Scan Complete', theme: 'success'});
             } else {
-                result.innerHTML = '<span class="text-danger">Scan failed (could not open directory)</span>';
+                $.jGrowl('Could not open music directory', {header: 'Scan Failed', theme: 'danger'});
             }
-            setTimeout(function() { result.textContent = ''; }, 8000);
         })
         .catch(function(err) {
             btn.disabled = false;
             btn.textContent = 'Scan Music Directory';
-            result.innerHTML = '<span class="text-danger">Error: ' + err.message + '</span>';
+            $.jGrowl('Error: ' + err.message, {header: 'Scan Failed', theme: 'danger'});
         });
 }
 
