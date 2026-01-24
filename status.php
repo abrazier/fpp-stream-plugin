@@ -1,5 +1,5 @@
 <?php
-// FPP Stream Plugin - Main Page (Status, Settings, About)
+// FPP Stream Plugin - Main Page
 
 // Fetch current status from the plugin API
 $possibleUrls = [
@@ -40,233 +40,190 @@ if (!empty($usedUrl)) {
     curl_close($ch);
     $timing = json_decode($timingResponse, true) ?? [];
 }
+
+// Calculate queue totals
+$syncQueue = $queues['files_to_sync'] ?? 0;
+$monitorQueue = $queues['files_to_monitor'] ?? 0;
+$removeQueue = $queues['files_to_remove'] ?? 0;
+$deleteQueue = $queues['files_to_delete'] ?? 0;
+$totalQueued = $syncQueue + $monitorQueue + $removeQueue + $deleteQueue;
 ?>
 
 <div class="container-fluid" id="fpp-stream-status-page">
-    <h2>FPP Stream Plugin</h2>
-    <p class="text-muted small">Synchronized audio streaming for your light show. Mobile devices stream audio perfectly in sync with your sequences via MultiSync timing.</p>
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <div>
+            <h2 class="mb-0">FPP Stream Plugin</h2>
+            <small class="text-muted">v1.0 &middot; Synchronized audio streaming for your light show</small>
+        </div>
+        <div>
+            <label style="cursor: pointer; font-size: 0.8em;" class="text-muted">
+                <input type="checkbox" id="autoRefresh" style="margin-right: 4px; vertical-align: middle;">
+                Auto-refresh
+            </label>
+            <span class="text-muted" style="font-size: 0.75em; margin-left: 6px;" id="lastRefresh"></span>
+        </div>
+    </div>
 
     <?php if (empty($status)): ?>
         <div class="alert alert-warning">
             <strong>Plugin not responding.</strong> Make sure FPPD is running and the plugin loaded successfully.
             Check <em>Status &rarr; FPPD Log</em> for errors.
         </div>
+    <?php else: ?>
+
+    <!-- Status Summary -->
+    <div class="card mb-3">
+        <div class="card-body py-2">
+            <div class="d-flex flex-wrap align-items-center gap-3" style="gap: 1rem;">
+                <div>
+                    <strong class="small">Backend:</strong>
+                    <?php if (!empty($config['backend_registered']) && $config['backend_registered']): ?>
+                        <span class="badge bg-success">Connected</span>
+                        <span class="small text-muted"><?= htmlspecialchars($config['backend_url'] ?? '') ?></span>
+                    <?php else: ?>
+                        <span class="badge bg-warning text-dark">Waiting</span>
+                    <?php endif; ?>
+                </div>
+                <div>
+                    <strong class="small">Files:</strong>
+                    <span class="small"><?= htmlspecialchars($metrics['files_being_monitored'] ?? '0') ?> monitored</span>
+                </div>
+                <div>
+                    <strong class="small">Now Playing:</strong>
+                    <?php if (!empty($timing['current_song'])): ?>
+                        <span class="small"><?= htmlspecialchars($timing['current_song']) ?></span>
+                        <span class="text-muted small">(<?= htmlspecialchars($timing['time_elapsed'] ?? '0:00') ?> / <?= htmlspecialchars($timing['time_remaining'] ?? '0:00') ?>)</span>
+                    <?php else: ?>
+                        <span class="small text-muted">None</span>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- File Sync & Actions -->
+    <div class="card mb-3">
+        <div class="card-header py-2"><h6 class="mb-0">File Sync</h6></div>
+        <div class="card-body py-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-start">
+                <div>
+                    <?php if (!empty($metrics)): ?>
+                    <table class="table table-sm mb-0 small" style="width: auto;">
+                        <tr>
+                            <th class="border-0 ps-0">Syncs:</th>
+                            <td class="border-0">
+                                <span class="text-success"><?= htmlspecialchars($metrics['sync_success_count'] ?? '0') ?> succeeded</span>
+                                <?php if (($metrics['sync_fail_count'] ?? 0) > 0): ?>
+                                    / <span class="text-danger"><?= htmlspecialchars($metrics['sync_fail_count']) ?> failed</span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th class="ps-0">Events:</th>
+                            <td><?= htmlspecialchars($metrics['file_created_events'] ?? '0') ?> created, <?= htmlspecialchars($metrics['file_deleted_events'] ?? '0') ?> deleted</td>
+                        </tr>
+                        <?php if ($totalQueued > 0): ?>
+                        <tr>
+                            <th class="ps-0">Queued:</th>
+                            <td>
+                                <?php if ($syncQueue > 0): ?>Sync: <?= $syncQueue ?> <?php endif; ?>
+                                <?php if ($monitorQueue > 0): ?>Monitor: <?= $monitorQueue ?> <?php endif; ?>
+                                <?php if ($removeQueue > 0): ?>Remove: <?= $removeQueue ?> <?php endif; ?>
+                                <?php if ($deleteQueue > 0): ?>Delete: <?= $deleteQueue ?> <?php endif; ?>
+                            </td>
+                        </tr>
+                        <?php endif; ?>
+                    </table>
+                    <?php endif; ?>
+                </div>
+                <div class="text-end">
+                    <button class="btn btn-primary btn-sm" id="btnScanNow" onclick="triggerScan()">Scan Music Directory</button>
+                    <br>
+                    <span id="scanResult" class="small"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <?php endif; ?>
 
-    <!-- Connection & Playback Row -->
-    <div class="row">
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-header"><h5 class="mb-0">Connection</h5></div>
-                <div class="card-body">
-                    <?php if (!empty($status)): ?>
-                        <table class="table table-sm mb-0">
-                            <tr>
-                                <th>Backend:</th>
-                                <td>
-                                    <?php if (!empty($config['backend_registered']) && $config['backend_registered']): ?>
-                                        <span class="badge bg-success">Connected</span>
-                                        <span class="ms-1 small"><?= htmlspecialchars($config['backend_url'] ?? '') ?></span>
-                                    <?php else: ?>
-                                        <span class="badge bg-warning text-dark">Waiting for registration</span>
-                                        <br><small class="text-muted">The backend will register automatically when it starts</small>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                            <tr>
-                                <th>Music Dir:</th>
-                                <td><code class="small"><?= htmlspecialchars($config['music_dir'] ?? 'Unknown') ?></code></td>
-                            </tr>
-                            <tr>
-                                <th>Files Monitored:</th>
-                                <td><?= htmlspecialchars($metrics['files_being_monitored'] ?? '0') ?></td>
-                            </tr>
-                        </table>
-                    <?php else: ?>
-                        <p class="text-muted mb-0">Unable to reach plugin API</p>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-header"><h5 class="mb-0">Now Playing</h5></div>
-                <div class="card-body">
-                    <?php if (!empty($timing['current_song'])): ?>
-                        <table class="table table-sm mb-0">
-                            <tr><th>Song:</th><td><?= htmlspecialchars($timing['current_song']) ?></td></tr>
-                            <tr><th>Status:</th><td><?= htmlspecialchars($timing['status_name'] ?? 'Unknown') ?></td></tr>
-                            <tr><th>Time:</th><td><?= htmlspecialchars($timing['time_elapsed'] ?? '0:00') ?> / <?= htmlspecialchars($timing['time_remaining'] ?? '0:00') ?></td></tr>
-                            <tr><th>Playlist:</th><td><?= htmlspecialchars($timing['playlist_name'] ?? $timing['current_playlist']['playlist'] ?? 'None') ?></td></tr>
-                        </table>
-                    <?php else: ?>
-                        <p class="text-muted mb-0">No song playing</p>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- File Sync & Actions Row -->
-    <div class="row mt-3">
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-header"><h5 class="mb-0">File Sync</h5></div>
-                <div class="card-body">
-                    <?php if (!empty($metrics)): ?>
-                        <table class="table table-sm mb-0">
-                            <tr>
-                                <th>Syncs:</th>
-                                <td>
-                                    <span class="text-success"><?= htmlspecialchars($metrics['sync_success_count'] ?? '0') ?> succeeded</span>
-                                    <?php if (($metrics['sync_fail_count'] ?? 0) > 0): ?>
-                                        / <span class="text-danger"><?= htmlspecialchars($metrics['sync_fail_count']) ?> failed</span>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                            <tr><th>File Events:</th><td><?= htmlspecialchars($metrics['total_file_events'] ?? '0') ?> total (<?= htmlspecialchars($metrics['file_created_events'] ?? '0') ?> created, <?= htmlspecialchars($metrics['file_deleted_events'] ?? '0') ?> deleted)</td></tr>
-                        </table>
-                    <?php endif; ?>
-                    <?php if (!empty($queues)): ?>
-                        <?php
-                        $maxQueue = $config['max_queue_size'] ?? 1000;
-                        $syncQueue = $queues['files_to_sync'] ?? 0;
-                        $monitorQueue = $queues['files_to_monitor'] ?? 0;
-                        $removeQueue = $queues['files_to_remove'] ?? 0;
-                        $deleteQueue = $queues['files_to_delete'] ?? 0;
-                        $totalQueued = $syncQueue + $monitorQueue + $removeQueue + $deleteQueue;
-                        ?>
-                        <h6 class="mt-3 mb-1">Queues</h6>
-                        <?php if ($totalQueued == 0): ?>
-                            <span class="text-muted small">All queues empty</span>
-                        <?php else: ?>
-                            <table class="table table-sm small mb-0">
-                                <?php if ($syncQueue > 0): ?><tr><td>Sync: <?= $syncQueue ?></td></tr><?php endif; ?>
-                                <?php if ($monitorQueue > 0): ?><tr><td>Monitor: <?= $monitorQueue ?></td></tr><?php endif; ?>
-                                <?php if ($removeQueue > 0): ?><tr><td>Remove: <?= $removeQueue ?></td></tr><?php endif; ?>
-                                <?php if ($deleteQueue > 0): ?><tr><td>Delete: <?= $deleteQueue ?></td></tr><?php endif; ?>
-                            </table>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-header"><h5 class="mb-0">Actions</h5></div>
-                <div class="card-body">
-                    <div style="margin-bottom: 10px;">
-                        <button class="btn btn-primary btn-sm" id="btnScanNow" onclick="triggerScan()">Scan Music Directory</button>
-                        <span id="scanResult" class="ms-2 small"></span>
-                    </div>
-                    <p class="small text-muted" style="margin-bottom: 15px;">
-                        Re-scans the music directory and queues any new files for sync to the backend.
-                    </p>
-                    <div style="border-top: 1px solid #dee2e6; padding-top: 10px;">
-                        <label style="cursor: pointer; font-size: 0.85em;">
-                            <input type="checkbox" id="autoRefresh" checked style="margin-right: 5px; vertical-align: middle;">
-                            Auto-refresh (10s)
-                        </label>
-                        <br>
-                        <span class="text-muted" style="font-size: 0.8em;" id="lastRefresh"></span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Settings -->
-    <div class="row mt-3">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-header"><h5 class="mb-0">Settings</h5></div>
-                <div class="card-body">
-                    <p class="small text-muted">
-                        All settings are configured via environment variables in
-                        <code>/home/fpp/media/config/plugin.fpp-stream-plugin</code>.
-                        Changes require an FPPD restart.
-                    </p>
-                    <table class="table table-sm table-hover small">
-                        <thead>
-                            <tr>
-                                <th>Setting</th>
-                                <th>Environment Variable</th>
-                                <th>Default</th>
-                                <th>Active</th>
-                                <th>Description</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td>File Sync Interval</td>
-                                <td><code>FPP_STREAM_FILE_SYNC_INTERVAL_MS</code></td>
-                                <td>5000 ms</td>
-                                <td><?= !empty($config['file_sync_interval_ms']) ? htmlspecialchars($config['file_sync_interval_ms']) . ' ms' : '<span class="text-muted">-</span>' ?></td>
-                                <td>How often pending files are uploaded to the backend</td>
-                            </tr>
-                            <tr>
-                                <td>Media Sync Throttle</td>
-                                <td><code>FPP_STREAM_MEDIA_SYNC_THROTTLE_MS</code></td>
-                                <td>250 ms</td>
-                                <td><?= !empty($config['media_sync_throttle_ms']) ? htmlspecialchars($config['media_sync_throttle_ms']) . ' ms' : '<span class="text-muted">-</span>' ?></td>
-                                <td>Minimum interval between timing updates during playback</td>
-                            </tr>
-                            <tr>
-                                <td>Deferred Monitor Interval</td>
-                                <td><code>FPP_STREAM_DEFERRED_MONITOR_INTERVAL_MS</code></td>
-                                <td>100 ms</td>
-                                <td><?= !empty($config['deferred_monitor_interval_ms']) ? htmlspecialchars($config['deferred_monitor_interval_ms']) . ' ms' : '<span class="text-muted">-</span>' ?></td>
-                                <td>File watch processing frequency</td>
-                            </tr>
-                            <tr>
-                                <td>Curl Timeout</td>
-                                <td><code>FPP_STREAM_CURL_TIMEOUT</code></td>
-                                <td>30 s</td>
-                                <td><?= !empty($config['curl_timeout_s']) ? htmlspecialchars($config['curl_timeout_s']) . ' s' : '<span class="text-muted">-</span>' ?></td>
-                                <td>Max time for a file upload request</td>
-                            </tr>
-                            <tr>
-                                <td>Connect Timeout</td>
-                                <td><code>FPP_STREAM_CURL_CONNECT_TIMEOUT</code></td>
-                                <td>10 s</td>
-                                <td><?= !empty($config['curl_connect_timeout_s']) ? htmlspecialchars($config['curl_connect_timeout_s']) . ' s' : '<span class="text-muted">-</span>' ?></td>
-                                <td>Max time to connect to the backend</td>
-                            </tr>
-                            <tr>
-                                <td>Max Sync Retries</td>
-                                <td><code>FPP_STREAM_MAX_SYNC_RETRIES</code></td>
-                                <td>3</td>
-                                <td><?= !empty($config['max_sync_retries']) ? htmlspecialchars($config['max_sync_retries']) : '<span class="text-muted">-</span>' ?></td>
-                                <td>Retry count for failed file syncs</td>
-                            </tr>
-                            <tr>
-                                <td>Max Queue Size</td>
-                                <td><code>FPP_STREAM_MAX_QUEUE_SIZE</code></td>
-                                <td>1000</td>
-                                <td><?= !empty($config['max_queue_size']) ? htmlspecialchars($config['max_queue_size']) : '<span class="text-muted">-</span>' ?></td>
-                                <td>Max files in any processing queue</td>
-                            </tr>
-                            <tr>
-                                <td>Read Buffer Size</td>
-                                <td><code>FPP_STREAM_READ_BUFFER_SIZE</code></td>
-                                <td>16384 bytes</td>
-                                <td><?= !empty($config['read_buffer_size']) ? number_format($config['read_buffer_size'] / 1024, 0) . ' KB' : '<span class="text-muted">-</span>' ?></td>
-                                <td>Buffer size for checksum calculation</td>
-                            </tr>
-                            <tr>
-                                <td>Backend URL Override</td>
-                                <td><code>FPP_STREAM_BACKEND_URL</code></td>
-                                <td><em>none</em></td>
-                                <td><?= !empty($config['backend_url']) && !empty(getenv('FPP_STREAM_BACKEND_URL')) ? htmlspecialchars($config['backend_url']) : '<span class="text-muted">-</span>' ?></td>
-                                <td>Override backend URL (skips registration)</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                    <details class="mt-2">
-                        <summary class="small text-muted" style="cursor: pointer;">Example config file</summary>
-                        <pre class="bg-dark text-light p-2 rounded small mt-1"># /home/fpp/media/config/plugin.fpp-stream-plugin
+    <!-- Developer Settings -->
+    <details class="mb-3">
+        <summary class="small text-muted" style="cursor: pointer;"><strong>Developer Settings</strong> &mdash; Environment variable configuration reference</summary>
+        <div class="card mt-2">
+            <div class="card-body py-2">
+                <p class="small text-muted mb-2">
+                    Configure in <code>/home/fpp/media/config/plugin.fpp-stream-plugin</code>. Restart FPPD after changes.
+                </p>
+                <table class="table table-sm table-hover small mb-0">
+                    <thead>
+                        <tr>
+                            <th>Setting</th>
+                            <th>Variable</th>
+                            <th>Default</th>
+                            <th>Active</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>File Sync Interval</td>
+                            <td><code>FPP_STREAM_FILE_SYNC_INTERVAL_MS</code></td>
+                            <td>5000 ms</td>
+                            <td><?= !empty($config['file_sync_interval_ms']) ? htmlspecialchars($config['file_sync_interval_ms']) . ' ms' : '<span class="text-muted">-</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Media Sync Throttle</td>
+                            <td><code>FPP_STREAM_MEDIA_SYNC_THROTTLE_MS</code></td>
+                            <td>250 ms</td>
+                            <td><?= !empty($config['media_sync_throttle_ms']) ? htmlspecialchars($config['media_sync_throttle_ms']) . ' ms' : '<span class="text-muted">-</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Deferred Monitor Interval</td>
+                            <td><code>FPP_STREAM_DEFERRED_MONITOR_INTERVAL_MS</code></td>
+                            <td>100 ms</td>
+                            <td><?= !empty($config['deferred_monitor_interval_ms']) ? htmlspecialchars($config['deferred_monitor_interval_ms']) . ' ms' : '<span class="text-muted">-</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Curl Timeout</td>
+                            <td><code>FPP_STREAM_CURL_TIMEOUT</code></td>
+                            <td>30 s</td>
+                            <td><?= !empty($config['curl_timeout_s']) ? htmlspecialchars($config['curl_timeout_s']) . ' s' : '<span class="text-muted">-</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Connect Timeout</td>
+                            <td><code>FPP_STREAM_CURL_CONNECT_TIMEOUT</code></td>
+                            <td>10 s</td>
+                            <td><?= !empty($config['curl_connect_timeout_s']) ? htmlspecialchars($config['curl_connect_timeout_s']) . ' s' : '<span class="text-muted">-</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Max Sync Retries</td>
+                            <td><code>FPP_STREAM_MAX_SYNC_RETRIES</code></td>
+                            <td>3</td>
+                            <td><?= !empty($config['max_sync_retries']) ? htmlspecialchars($config['max_sync_retries']) : '<span class="text-muted">-</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Max Queue Size</td>
+                            <td><code>FPP_STREAM_MAX_QUEUE_SIZE</code></td>
+                            <td>1000</td>
+                            <td><?= !empty($config['max_queue_size']) ? htmlspecialchars($config['max_queue_size']) : '<span class="text-muted">-</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Read Buffer Size</td>
+                            <td><code>FPP_STREAM_READ_BUFFER_SIZE</code></td>
+                            <td>16384 bytes</td>
+                            <td><?= !empty($config['read_buffer_size']) ? number_format($config['read_buffer_size'] / 1024, 0) . ' KB' : '<span class="text-muted">-</span>' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Backend URL Override</td>
+                            <td><code>FPP_STREAM_BACKEND_URL</code></td>
+                            <td><em>none</em></td>
+                            <td><?= !empty($config['backend_url']) && !empty(getenv('FPP_STREAM_BACKEND_URL')) ? htmlspecialchars($config['backend_url']) : '<span class="text-muted">-</span>' ?></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <details class="mt-2">
+                    <summary class="small text-muted" style="cursor: pointer;">Example config file</summary>
+                    <pre class="bg-dark text-light p-2 rounded small mt-1"># /home/fpp/media/config/plugin.fpp-stream-plugin
 # Uncomment and modify as needed. Restart FPPD after changes.
 
 #FPP_STREAM_FILE_SYNC_INTERVAL_MS=5000
@@ -274,46 +231,17 @@ if (!empty($usedUrl)) {
 #FPP_STREAM_CURL_TIMEOUT=30
 #FPP_STREAM_CURL_CONNECT_TIMEOUT=10
 #FPP_STREAM_MAX_SYNC_RETRIES=3</pre>
-                    </details>
-                </div>
+                </details>
             </div>
         </div>
-    </div>
+    </details>
 
     <!-- About -->
-    <div class="row mt-3">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-header"><h5 class="mb-0">About</h5></div>
-                <div class="card-body small">
-                    <table class="table table-sm mb-2" style="max-width: 400px;">
-                        <tr><th>Version:</th><td>1.0</td></tr>
-                        <tr><th>Author:</th><td>Aaron Brazier</td></tr>
-                        <tr><th>License:</th><td>MIT</td></tr>
-                        <tr><th>FPP Version:</th><td>9.0+</td></tr>
-                    </table>
-                    <p class="mb-1"><strong>How it works:</strong></p>
-                    <ol class="mb-2">
-                        <li>The plugin monitors your music folder and syncs audio files to the streaming backend</li>
-                        <li>When a sequence plays, real-time timing data is sent to the backend via MultiSync</li>
-                        <li>Mobile devices connect to the backend and receive synchronized audio</li>
-                    </ol>
-                    <p class="mb-0">
-                        <a href="https://github.com/RunOnYourOwn/fpp-stream-plugin" target="_blank">Documentation</a> |
-                        <a href="https://github.com/RunOnYourOwn/fpp-stream-plugin/issues" target="_blank">Report Issue</a>
-                    </p>
-                </div>
-            </div>
-        </div>
+    <div class="small text-muted">
+        By Aaron Brazier &middot; MIT License &middot;
+        <a href="https://github.com/RunOnYourOwn/fpp-stream-plugin" target="_blank">Documentation</a> &middot;
+        <a href="https://github.com/RunOnYourOwn/fpp-stream-plugin/issues" target="_blank">Report Issue</a>
     </div>
-
-    <?php if (!empty($usedUrl)): ?>
-    <div class="row mt-2">
-        <div class="col-12">
-            <small class="text-muted">API: <?= htmlspecialchars($usedUrl) ?></small>
-        </div>
-    </div>
-    <?php endif; ?>
 </div>
 
 <script>
@@ -362,7 +290,7 @@ function startAutoRefresh() {
 function updateLastRefresh() {
     var el = document.getElementById('lastRefresh');
     if (el) {
-        el.textContent = 'Last refresh: ' + new Date().toLocaleTimeString();
+        el.textContent = new Date().toLocaleTimeString();
     }
 }
 
@@ -374,5 +302,5 @@ document.getElementById('autoRefresh').addEventListener('change', function() {
     }
 });
 
-startAutoRefresh();
+updateLastRefresh();
 </script>
