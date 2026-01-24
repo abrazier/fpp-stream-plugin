@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - feature/**
-      - claude/**
     paths-ignore:
       - 'docs/**'
       - '.claude/**'
@@ -286,6 +284,13 @@ jobs:
             exit 1
           fi
           echo "✅ All validation checks passed"
+
+      - name: Cleanup workspace
+        if: always()
+        run: |
+          echo "Cleaning up workspace for self-hosted runner..."
+          rm -rf $GITHUB_WORKSPACE/*
+          echo "Workspace cleaned"
 
   # Final status check
   ci-status:
