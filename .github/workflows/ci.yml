@@ -174,17 +174,21 @@ jobs:
       - name: Check for common issues
         run: |
           echo "Checking for common issues..."
-          
+
           # Check for TODO/FIXME comments that might indicate incomplete work
-          if grep -r "TODO\|FIXME" src/ --include="*.cpp" --include="*.h" 2>/dev/null | grep -v "//.*TODO.*expected" | head -5; then
+          TODOS=$(grep -r "TODO\|FIXME" src/ --include="*.cpp" --include="*.h" 2>/dev/null | grep -v "//.*TODO.*expected" | head -5 || true)
+          if [ -n "$TODOS" ]; then
+            echo "$TODOS"
             echo "⚠️  Found TODO/FIXME comments (not blocking)"
           fi
-          
+
           # Check for large files that shouldn't be committed
-          if find . -type f -size +1M ! -path "./.git/*" ! -name "*.so" ! -name "*.dylib"; then
+          LARGE_FILES=$(find . -type f -size +1M ! -path "./.git/*" ! -name "*.so" ! -name "*.dylib" 2>/dev/null || true)
+          if [ -n "$LARGE_FILES" ]; then
+            echo "$LARGE_FILES"
             echo "⚠️  Found large files (may need .gitignore)"
           fi
-          
+
           echo "✅ Common issue checks complete"
 
   # Final status check
