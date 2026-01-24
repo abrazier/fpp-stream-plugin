@@ -303,7 +303,7 @@ test_rate_limiting_register() {
     HTTP_CODE_1=$(curl -s -o /tmp/response.json -w "%{http_code}" \
         -X POST \
         -H "Content-Type: application/json" \
-        -d '{"backend_url": "http://rate-limit-test:8000"}' \
+        -d '{"backend_url": "http://rate-limit-test:8080"}' \
         "${FPP_URL}/fpp-stream/register")
 
     if [ "$HTTP_CODE_1" != "200" ]; then
@@ -315,7 +315,7 @@ test_rate_limiting_register() {
     HTTP_CODE_2=$(curl -s -o /tmp/response.json -w "%{http_code}" \
         -X POST \
         -H "Content-Type: application/json" \
-        -d '{"backend_url": "http://rate-limit-test-2:8000"}' \
+        -d '{"backend_url": "http://rate-limit-test-2:8080"}' \
         "${FPP_URL}/fpp-stream/register")
     RESPONSE=$(cat /tmp/response.json)
 

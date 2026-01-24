@@ -103,7 +103,6 @@ $queues = $status['queues'] ?? [];
                         $monitorQueue = $queues['files_to_monitor'] ?? 0;
                         $removeQueue = $queues['files_to_remove'] ?? 0;
                         $deleteQueue = $queues['files_to_delete'] ?? 0;
-                        $totalQueued = $syncQueue + $monitorQueue + $removeQueue + $deleteQueue;
                         ?>
                         <h6 class="mt-3">Queue Health</h6>
                         <table class="table table-sm small">
