@@ -17,7 +17,7 @@ FPP has no native audio streaming capabilities. This plugin enables synchronized
 
 ```bash
 # Build plugin
-make clean && make             # Outputs libfpp-stream.so
+make clean && make             # Outputs libfpp-stream-plugin.so
 
 # Run tests (54 automated checks)
 ./tests/run_tests.sh

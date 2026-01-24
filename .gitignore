@@ -2,7 +2,7 @@
 *.o
 *.so
 *.dylib
-libfpp-stream.*
+libfpp-stream-plugin.*
 
 # IDE
 .vscode/

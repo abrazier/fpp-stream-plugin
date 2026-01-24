@@ -87,7 +87,7 @@ curl http://localhost:32322/api/plugin/fpp-stream-timing
 make SRCDIR=/opt/fpp/src
 ```
 
-Output: `libfpp-stream.so`
+Output: `libfpp-stream-plugin.so`
 
 ## Configuration via Environment Variables
 
