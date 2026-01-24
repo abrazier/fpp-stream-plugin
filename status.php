@@ -261,15 +261,15 @@ function triggerScan() {
                 var msg = data.total_files + ' file(s) found';
                 if (data.new_files > 0) msg += ', ' + data.new_files + ' new';
                 if (data.deleted_files > 0) msg += ', ' + data.deleted_files + ' deleted';
-                $.jGrowl(msg, {header: 'Scan Complete'});
+                $.jGrowl(msg, {themeState: 'success'});
             } else {
-                $.jGrowl('Could not open music directory', {header: 'Scan Failed'});
+                $.jGrowl('Could not open music directory', {themeState: 'danger'});
             }
         })
         .catch(function(err) {
             btn.disabled = false;
             btn.textContent = 'Scan Music Directory';
-            $.jGrowl('Error: ' + err.message, {header: 'Scan Failed'});
+            $.jGrowl('Error: ' + err.message, {themeState: 'danger'});
         });
 }
 
