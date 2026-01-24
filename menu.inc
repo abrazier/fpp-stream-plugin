@@ -12,12 +12,6 @@ $menuEntries = Array(
 		'type' => 'content',
 		'page' => 'status.php',
 		'wrap' => 1
-	),
-	Array(
-		'text' => 'FPP Stream - About',
-		'type' => 'help',
-		'page' => 'about.php',
-		'wrap' => 1
 	)
 );
 
