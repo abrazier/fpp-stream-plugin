@@ -48,7 +48,7 @@ sudo systemctl restart fppd
 2. The backend will register itself with FPP by POSTing to `/api/plugin/fpp-stream/register`:
    ```json
    {
-     "url": "http://backend:8000",
+     "url": "http://backend:8080",
      "http_method": "POST"
    }
    ```

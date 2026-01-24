@@ -117,7 +117,7 @@ $metrics = $status['metrics'] ?? [];
                 <div class="card-body">
                     <p class="small">The backend registers itself on startup via:</p>
                     <pre class="small">POST /api/plugin-apis/fpp-stream/register
-{"backend_url": "http://backend:8000"}</pre>
+{"backend_url": "http://backend:8080"}</pre>
                 </div>
             </div>
         </div>

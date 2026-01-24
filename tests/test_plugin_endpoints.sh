@@ -202,13 +202,13 @@ test_register_valid() {
     HTTP_CODE=$(curl -s -o /tmp/response.json -w "%{http_code}" \
         -X POST \
         -H "Content-Type: application/json" \
-        -d '{"backend_url": "http://test-backend:8000"}' \
+        -d '{"backend_url": "http://test-backend:8080"}' \
         "${BASE_URL}/fpp-stream/register")
     RESPONSE=$(cat /tmp/response.json)
 
     if [ "$HTTP_CODE" = "200" ]; then
         if echo "$RESPONSE" | jq -e '.status == "registered"' > /dev/null 2>&1; then
-            if echo "$RESPONSE" | jq -e '.backend_url == "http://test-backend:8000"' > /dev/null 2>&1; then
+            if echo "$RESPONSE" | jq -e '.backend_url == "http://test-backend:8080"' > /dev/null 2>&1; then
                 print_pass "Register endpoint accepts valid registration"
                 return 0
             fi

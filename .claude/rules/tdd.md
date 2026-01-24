@@ -38,34 +38,52 @@
 
 ## TDD Examples by Repository
 
-### Backend (Python/FastAPI)
+### Backend (Go)
 
 ```bash
 # 1. Write test first
-cat > backend/tests/test_new_feature.py << 'EOF'
-def test_feature_happy_path():
-    result = new_feature(valid_input)
-    assert result == expected_output
+cat > go-core/internal/yourpackage/handler_test.go << 'EOF'
+package yourpackage_test
 
-def test_feature_error_handling():
-    with pytest.raises(ValueError):
-        new_feature(invalid_input)
+import (
+    "net/http"
+    "net/http/httptest"
+    "testing"
+)
+
+func TestHandlerHappyPath(t *testing.T) {
+    req := httptest.NewRequest("GET", "/api/v1/resource", nil)
+    w := httptest.NewRecorder()
+    handler.ServeHTTP(w, req)
+    if w.Code != http.StatusOK {
+        t.Errorf("expected 200, got %d", w.Code)
+    }
+}
+
+func TestHandlerErrorCase(t *testing.T) {
+    req := httptest.NewRequest("GET", "/api/v1/resource/invalid", nil)
+    w := httptest.NewRecorder()
+    handler.ServeHTTP(w, req)
+    if w.Code != http.StatusNotFound {
+        t.Errorf("expected 404, got %d", w.Code)
+    }
+}
 EOF
 
 # 2. Confirm test fails
-cd backend && uv run pytest tests/test_new_feature.py
-# Expected: FAILED (feature doesn't exist yet)
+cd go-core && go test ./internal/yourpackage/ -v
+# Expected: FAIL (feature doesn't exist yet)
 
 # 3. Commit failing test
-git add tests/test_new_feature.py
-git commit -m "Add tests for new_feature"
+git add internal/yourpackage/handler_test.go
+git commit -m "Add tests for yourpackage handler"
 
 # 4. Implement feature
-# ... write code ...
+# ... write code in go-core/internal/yourpackage/handler.go ...
 
 # 5. Verify test passes
-uv run pytest tests/test_new_feature.py
-# Expected: PASSED
+go test ./internal/yourpackage/ -v -race
+# Expected: PASS
 ```
 
 ### Plugin (C++)
@@ -140,7 +158,7 @@ npm test -- __tests__/services/newFeature.test.ts
 
 - PRs without tests for new features will be **rejected**
 - Coverage thresholds enforced:
-  - Backend: ≥60%
+  - Backend (Go): ≥80% on new packages
   - Plugin: ≥72%
   - iOS: ≥60%
 - Tests must be **meaningful**, not just for coverage

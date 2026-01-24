@@ -12,7 +12,7 @@ FPP_CONTAINER="fpp-stream-fpp"
 FPP_HOST="localhost"
 FPP_PORT="32322"
 BACKEND_HOST="backend"
-BACKEND_PORT="8000"
+BACKEND_PORT="8080"
 RUN_LIFECYCLE=false
 
 # Test flags
@@ -137,7 +137,7 @@ if [ "$RUN_LIFECYCLE" = true ]; then
         -e FPP_HOST="127.0.0.1" \
         -e FPP_PORT="32322" \
         -e BACKEND_HOST="backend" \
-        -e BACKEND_PORT="8000" \
+        -e BACKEND_PORT="8080" \
         "${FPP_CONTAINER}" /tmp/test_file_sync_lifecycle.sh
     LIFECYCLE_EXIT_CODE=$?
 
@@ -157,7 +157,7 @@ if [ "$RUN_SECURITY" = true ]; then
         -e FPP_HOST="127.0.0.1" \
         -e FPP_PORT="32322" \
         -e BACKEND_HOST="backend" \
-        -e BACKEND_PORT="8000" \
+        -e BACKEND_PORT="8080" \
         -e MUSIC_DIR="/home/fpp/media/music" \
         "${FPP_CONTAINER}" /tmp/test_security.sh
     SECURITY_EXIT_CODE=$?
@@ -178,7 +178,7 @@ if [ "$RUN_EDGE_CASES" = true ]; then
         -e FPP_HOST="127.0.0.1" \
         -e FPP_PORT="32322" \
         -e BACKEND_HOST="backend" \
-        -e BACKEND_PORT="8000" \
+        -e BACKEND_PORT="8080" \
         -e MUSIC_DIR="/home/fpp/media/music" \
         "${FPP_CONTAINER}" /tmp/test_edge_cases.sh
     EDGE_CASES_EXIT_CODE=$?
@@ -199,7 +199,7 @@ if [ "$RUN_ERROR_HANDLING" = true ]; then
         -e FPP_HOST="127.0.0.1" \
         -e FPP_PORT="32322" \
         -e BACKEND_HOST="backend" \
-        -e BACKEND_PORT="8000" \
+        -e BACKEND_PORT="8080" \
         -e MUSIC_DIR="/home/fpp/media/music" \
         "${FPP_CONTAINER}" /tmp/test_error_handling.sh
     ERROR_HANDLING_EXIT_CODE=$?
