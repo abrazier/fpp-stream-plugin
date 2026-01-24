@@ -3,9 +3,9 @@
   "name": "FPP Stream Plugin",
   "author": "Aaron Brazier",
   "description": "Synchronized audio streaming plugin for FPP. Enables mobile devices and web browsers to stream audio in sync with your light show by providing real-time timing data via MultiSync.",
-  "homeURL": "https://github.com/abrazier/fpp-stream-plugin",
-  "srcURL": "https://github.com/abrazier/fpp-stream-plugin.git",
-  "bugURL": "https://github.com/abrazier/fpp-stream-plugin/issues",
+  "homeURL": "https://github.com/RunOnYourOwn/fpp-stream-plugin",
+  "srcURL": "https://github.com/RunOnYourOwn/fpp-stream-plugin.git",
+  "bugURL": "https://github.com/RunOnYourOwn/fpp-stream-plugin/issues",
   "allowUpdates": 1,
   "versions": [
     {

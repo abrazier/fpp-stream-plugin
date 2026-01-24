@@ -8,15 +8,9 @@
 
 $menuEntries = Array(
 	Array(
-		'text' => 'FPP Stream Status',
+		'text' => 'FPP Stream',
 		'type' => 'content',
 		'page' => 'status.php',
-		'wrap' => 1
-	),
-	Array(
-		'text' => 'FPP Stream Settings',
-		'type' => 'content',
-		'page' => 'settings.php',
 		'wrap' => 1
 	),
 	Array(
