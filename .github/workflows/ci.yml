@@ -34,9 +34,11 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate file structure
+        id: file-structure
+        continue-on-error: true
         run: |
           echo "Validating plugin file structure..."
-          
+
           # Check required files exist
           required_files=(
             "Makefile"
@@ -47,30 +49,35 @@ jobs:
             "scripts/fpp_install.sh"
             "scripts/fpp_uninstall.sh"
           )
-          
+
+          MISSING=0
           for file in "${required_files[@]}"; do
             if [ ! -f "$file" ]; then
               echo "❌ Missing required file: $file"
-              exit 1
+              MISSING=1
+            else
+              echo "✅ Found: $file"
             fi
-            echo "✅ Found: $file"
           done
-          
+
+          if [ "$MISSING" -eq 1 ]; then
+            exit 1
+          fi
           echo "✅ All required files present"
 
       - name: Validate pluginInfo.json
+        id: plugin-info
+        continue-on-error: true
         run: |
           echo "Validating pluginInfo.json..."
-          
-          # Check if jq is available (for JSON validation)
+
           if command -v jq &> /dev/null; then
             if ! jq empty pluginInfo.json 2>/dev/null; then
               echo "❌ pluginInfo.json is not valid JSON"
               exit 1
             fi
             echo "✅ pluginInfo.json is valid JSON"
-            
-            # Check required fields
+
             required_fields=("name" "author" "description" "versions")
             for field in "${required_fields[@]}"; do
               if ! jq -e ".$field" pluginInfo.json > /dev/null 2>&1; then
@@ -84,29 +91,31 @@ jobs:
           fi
 
       - name: Validate Makefile
+        id: makefile
+        continue-on-error: true
         run: |
           echo "Validating Makefile..."
-          
-          # Check Makefile exists and is readable
+
           if [ ! -f "Makefile" ]; then
             echo "❌ Makefile not found"
             exit 1
           fi
-          
-          # Check for required variables/targets
+
           if ! grep -q "SRCDIR" Makefile; then
             echo "❌ Makefile missing SRCDIR variable"
             exit 1
           fi
-          
+
           if ! grep -q "libfpp-stream" Makefile; then
             echo "❌ Makefile missing libfpp-stream target"
             exit 1
           fi
-          
+
           echo "✅ Makefile structure looks valid"
 
       - name: Check C++ source basics
+        id: cpp-source
+        continue-on-error: true
         run: |
           echo "Checking C++ source file..."
 
@@ -115,13 +124,11 @@ jobs:
           # Real build + test happens in the backend repo CI (fpp-stream/ci.yml)
           # which compiles the plugin inside Docker and runs all 54 integration tests.
 
-          # Check file is not empty and has expected structure
           if [ ! -s "src/FPPStreamPlugin.cpp" ]; then
             echo "❌ FPPStreamPlugin.cpp is empty"
             exit 1
           fi
 
-          # Verify key class/function definitions exist (catches accidental deletions)
           REQUIRED_SYMBOLS=(
             "class FPPStreamPlugin"
             "syncFileToBackend"
@@ -131,21 +138,28 @@ jobs:
             "calculateChecksumFromBuffer"
           )
 
+          MISSING=0
           for symbol in "${REQUIRED_SYMBOLS[@]}"; do
             if ! grep -q "$symbol" src/FPPStreamPlugin.cpp; then
               echo "❌ Missing expected symbol: $symbol"
-              exit 1
+              MISSING=1
+            else
+              echo "✅ Found: $symbol"
             fi
           done
 
+          if [ "$MISSING" -eq 1 ]; then
+            exit 1
+          fi
           echo "✅ C++ source contains all expected symbols"
           echo "   (Full compilation tested in backend CI via Docker)"
 
       - name: Validate shell scripts
+        id: shell-scripts
+        continue-on-error: true
         run: |
           echo "Validating shell scripts..."
-          
-          # Check shell scripts are executable and have valid syntax
+
           scripts=(
             "callbacks.sh"
             "scripts/fpp_install.sh"
@@ -157,32 +171,34 @@ jobs:
             "tests/test_edge_cases.sh"
             "tests/test_error_handling.sh"
           )
-          
+
+          FAILED=0
           for script in "${scripts[@]}"; do
             if [ -f "$script" ]; then
-              # Check syntax with bash -n (no execution)
               if bash -n "$script" 2>&1; then
                 echo "✅ $script syntax valid"
               else
                 echo "❌ $script has syntax errors"
-                bash -n "$script"
-                exit 1
+                FAILED=1
               fi
             fi
           done
 
+          if [ "$FAILED" -eq 1 ]; then
+            exit 1
+          fi
+
       - name: Check for common issues
+        id: common-issues
         run: |
           echo "Checking for common issues..."
 
-          # Check for TODO/FIXME comments that might indicate incomplete work
           TODOS=$(grep -r "TODO\|FIXME" src/ --include="*.cpp" --include="*.h" 2>/dev/null | grep -v "//.*TODO.*expected" | head -5 || true)
           if [ -n "$TODOS" ]; then
             echo "$TODOS"
             echo "⚠️  Found TODO/FIXME comments (not blocking)"
           fi
 
-          # Check for large files that shouldn't be committed
           LARGE_FILES=$(find . -type f -size +1M ! -path "./.git/*" ! -name "*.so" ! -name "*.dylib" 2>/dev/null || true)
           if [ -n "$LARGE_FILES" ]; then
             echo "$LARGE_FILES"
@@ -190,6 +206,63 @@ jobs:
           fi
 
           echo "✅ Common issue checks complete"
+
+      - name: Generate validation summary
+        if: always()
+        run: |
+          SUMMARY="## Plugin Validation Results\n\n"
+
+          TOTAL_PASSED=0
+          TOTAL_FAILED=0
+
+          declare -A CHECKS=(
+            ["File Structure"]="${{ steps.file-structure.outcome }}"
+            ["pluginInfo.json"]="${{ steps.plugin-info.outcome }}"
+            ["Makefile"]="${{ steps.makefile.outcome }}"
+            ["C++ Source Symbols"]="${{ steps.cpp-source.outcome }}"
+            ["Shell Script Syntax"]="${{ steps.shell-scripts.outcome }}"
+          )
+
+          SUMMARY+="| Check | Status |\n"
+          SUMMARY+="|-------|--------|\n"
+
+          for check in "File Structure" "pluginInfo.json" "Makefile" "C++ Source Symbols" "Shell Script Syntax"; do
+            outcome="${CHECKS[$check]}"
+            if [ "$outcome" = "success" ]; then
+              SUMMARY+="| ${check} | :white_check_mark: Passed |\n"
+              TOTAL_PASSED=$((TOTAL_PASSED + 1))
+            elif [ "$outcome" = "failure" ]; then
+              SUMMARY+="| ${check} | :x: Failed |\n"
+              TOTAL_FAILED=$((TOTAL_FAILED + 1))
+            else
+              SUMMARY+="| ${check} | :warning: ${outcome} |\n"
+            fi
+          done
+
+          SUMMARY+="\n"
+          if [ "$TOTAL_FAILED" -gt 0 ]; then
+            SUMMARY+=":x: **${TOTAL_PASSED} passed, ${TOTAL_FAILED} failed**\n"
+          else
+            SUMMARY+=":white_check_mark: **${TOTAL_PASSED}/${TOTAL_PASSED} checks passed**\n"
+          fi
+
+          SUMMARY+="\n---\n"
+          SUMMARY+="\n_Note: Full compilation and 54 integration tests run in the [backend CI](https://github.com/RunOnYourOwn/fpp-stream/actions) via Docker._\n"
+
+          printf '%b' "$SUMMARY" >> $GITHUB_STEP_SUMMARY
+
+      - name: Check validation results
+        if: always()
+        run: |
+          if [[ "${{ steps.file-structure.outcome }}" == "failure" || \
+                "${{ steps.plugin-info.outcome }}" == "failure" || \
+                "${{ steps.makefile.outcome }}" == "failure" || \
+                "${{ steps.cpp-source.outcome }}" == "failure" || \
+                "${{ steps.shell-scripts.outcome }}" == "failure" ]]; then
+            echo "❌ Validation failed - see summary above"
+            exit 1
+          fi
+          echo "✅ All validation checks passed"
 
   # Final status check
   ci-status:
