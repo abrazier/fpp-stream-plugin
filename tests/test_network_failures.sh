@@ -165,7 +165,8 @@ test_timing_not_blocked_by_network() {
 
     DURATION=$(( (END - START) / 1000000 ))
 
-    if echo "$RESPONSE" | jq -e '.playing != null' > /dev/null 2>&1; then
+    # Check for status_name field (FPP returns status_name, not playing)
+    if echo "$RESPONSE" | jq -e 'has("status_name")' > /dev/null 2>&1; then
         if [ $DURATION -lt 200 ]; then
             print_pass "Timing responded in ${DURATION}ms (fast)"
             return 0
