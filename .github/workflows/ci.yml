@@ -168,6 +168,8 @@ jobs:
             "tests/test_security.sh"
             "tests/test_edge_cases.sh"
             "tests/test_error_handling.sh"
+            "tests/test_multisync.sh"
+            "tests/test_network_failures.sh"
           )
 
           FAILED=0
