@@ -125,9 +125,10 @@ test_scan_endpoint() {
 
     RESPONSE=$(curl -s "${BASE_URL}/fpp-stream-scan")
 
-    # Check for success message
+    # Check for success response with scan statistics
     if echo "$RESPONSE" | jq -e '.status == "ok"' > /dev/null 2>&1; then
-        if echo "$RESPONSE" | jq -e '.message' > /dev/null 2>&1; then
+        # Verify scan statistics are present (total_files, new_files, deleted_files, total_monitored)
+        if echo "$RESPONSE" | jq -e 'has("total_files") and has("new_files") and has("deleted_files") and has("total_monitored")' > /dev/null 2>&1; then
             print_pass "Scan endpoint triggered successfully"
             return 0
         fi

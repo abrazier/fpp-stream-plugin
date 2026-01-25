@@ -19,6 +19,8 @@ RUN_LIFECYCLE=false
 RUN_SECURITY=false
 RUN_EDGE_CASES=false
 RUN_ERROR_HANDLING=false
+RUN_MULTISYNC=false
+RUN_NETWORK_FAILURES=false
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -51,11 +53,21 @@ while [[ $# -gt 0 ]]; do
             RUN_ERROR_HANDLING=true
             shift
             ;;
+        --multisync)
+            RUN_MULTISYNC=true
+            shift
+            ;;
+        --network-failures)
+            RUN_NETWORK_FAILURES=true
+            shift
+            ;;
         --all)
             RUN_LIFECYCLE=true
             RUN_SECURITY=true
             RUN_EDGE_CASES=true
             RUN_ERROR_HANDLING=true
+            RUN_MULTISYNC=true
+            RUN_NETWORK_FAILURES=true
             shift
             ;;
         --help)
@@ -69,6 +81,8 @@ while [[ $# -gt 0 ]]; do
             echo "  --security         Run security tests"
             echo "  --edge-cases       Run edge case tests"
             echo "  --error-handling   Run error handling tests"
+            echo "  --multisync        Run MultiSync timing tests"
+            echo "  --network-failures Run network failure tests"
             echo "  --all              Run all tests"
             echo "  --help             Show this help message"
             exit 0
@@ -121,6 +135,8 @@ LIFECYCLE_EXIT_CODE=0
 SECURITY_EXIT_CODE=0
 EDGE_CASES_EXIT_CODE=0
 ERROR_HANDLING_EXIT_CODE=0
+MULTISYNC_EXIT_CODE=0
+NETWORK_FAILURES_EXIT_CODE=0
 
 # Run lifecycle tests if requested
 if [ "$RUN_LIFECYCLE" = true ]; then
@@ -207,13 +223,55 @@ if [ "$RUN_ERROR_HANDLING" = true ]; then
     docker exec "${FPP_CONTAINER}" rm -f /tmp/test_error_handling.sh 2>/dev/null || true
 fi
 
+# Run MultiSync tests if requested
+if [ "$RUN_MULTISYNC" = true ]; then
+    echo ""
+    echo "Running MultiSync timing tests..."
+    echo ""
+
+    docker cp "${SCRIPT_DIR}/test_multisync.sh" "${FPP_CONTAINER}:/tmp/test_multisync.sh"
+    docker exec "${FPP_CONTAINER}" chmod +x /tmp/test_multisync.sh
+
+    docker exec \
+        -e FPP_HOST="127.0.0.1" \
+        -e FPP_PORT="32322" \
+        -e BACKEND_HOST="backend" \
+        -e BACKEND_PORT="8080" \
+        "${FPP_CONTAINER}" /tmp/test_multisync.sh
+    MULTISYNC_EXIT_CODE=$?
+
+    docker exec "${FPP_CONTAINER}" rm -f /tmp/test_multisync.sh 2>/dev/null || true
+fi
+
+# Run network failure tests if requested
+if [ "$RUN_NETWORK_FAILURES" = true ]; then
+    echo ""
+    echo "Running network failure tests..."
+    echo ""
+
+    docker cp "${SCRIPT_DIR}/test_network_failures.sh" "${FPP_CONTAINER}:/tmp/test_network_failures.sh"
+    docker exec "${FPP_CONTAINER}" chmod +x /tmp/test_network_failures.sh
+
+    docker exec \
+        -e FPP_HOST="127.0.0.1" \
+        -e FPP_PORT="32322" \
+        -e BACKEND_HOST="backend" \
+        -e BACKEND_PORT="8080" \
+        -e MUSIC_DIR="/home/fpp/media/music" \
+        "${FPP_CONTAINER}" /tmp/test_network_failures.sh
+    NETWORK_FAILURES_EXIT_CODE=$?
+
+    docker exec "${FPP_CONTAINER}" rm -f /tmp/test_network_failures.sh 2>/dev/null || true
+fi
+
 # Cleanup
 docker exec "${FPP_CONTAINER}" rm -f /tmp/test_plugin_endpoints.sh /tmp/response.json /tmp/status.json 2>/dev/null || true
 
 # Exit with failure if any tests failed
 if [ $ENDPOINT_EXIT_CODE -ne 0 ] || [ $LIFECYCLE_EXIT_CODE -ne 0 ] || \
    [ $SECURITY_EXIT_CODE -ne 0 ] || [ $EDGE_CASES_EXIT_CODE -ne 0 ] || \
-   [ $ERROR_HANDLING_EXIT_CODE -ne 0 ]; then
+   [ $ERROR_HANDLING_EXIT_CODE -ne 0 ] || [ $MULTISYNC_EXIT_CODE -ne 0 ] || \
+   [ $NETWORK_FAILURES_EXIT_CODE -ne 0 ]; then
     exit 1
 fi
 
