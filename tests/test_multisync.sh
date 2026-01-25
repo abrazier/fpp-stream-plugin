@@ -49,12 +49,10 @@ test_timing_endpoint_structure() {
     RESPONSE=$(curl -s --max-time 5 "${FPP_URL}/fpp-stream-timing")
 
     # Check that response is valid JSON with expected fields
-    if echo "$RESPONSE" | jq -e '.playing != null' > /dev/null 2>&1; then
-        # Check for key timing fields
-        if echo "$RESPONSE" | jq -e 'has("playing") and has("filename")' > /dev/null 2>&1; then
-            print_pass "Timing endpoint returns valid structure"
-            return 0
-        fi
+    # FPP returns status_name (idle/playing) and current_song
+    if echo "$RESPONSE" | jq -e 'has("status_name") and has("current_song")' > /dev/null 2>&1; then
+        print_pass "Timing endpoint returns valid structure"
+        return 0
     fi
 
     print_fail "Timing endpoint missing expected fields"
@@ -68,10 +66,10 @@ test_timing_during_playback() {
 
     RESPONSE=$(curl -s --max-time 5 "${FPP_URL}/fpp-stream-timing")
 
-    # Check if playing
-    IS_PLAYING=$(echo "$RESPONSE" | jq -r '.playing // false')
+    # Check status_name - FPP returns "idle", "playing", etc.
+    STATUS_NAME=$(echo "$RESPONSE" | jq -r '.status_name // "unknown"')
 
-    if [ "$IS_PLAYING" = "true" ]; then
+    if [ "$STATUS_NAME" = "playing" ]; then
         # Check timing fields have values
         SECONDS=$(echo "$RESPONSE" | jq -r '.seconds_elapsed // -1')
         if [ "$SECONDS" != "-1" ] && [ "$SECONDS" != "null" ]; then
@@ -80,12 +78,10 @@ test_timing_during_playback() {
         fi
         print_fail "Missing seconds_elapsed during playback"
         return 1
-    else
-        # Not playing - verify we get idle status
-        if [ "$IS_PLAYING" = "false" ]; then
-            print_pass "Timing indicates not playing (expected when idle)"
-            return 0
-        fi
+    elif [ "$STATUS_NAME" = "idle" ]; then
+        # Not playing - this is expected in CI
+        print_pass "Timing indicates not playing (expected when idle)"
+        return 0
     fi
 
     print_fail "Unexpected timing response"
@@ -104,7 +100,7 @@ test_timing_response_time() {
     # Calculate duration in milliseconds
     DURATION=$(( (END - START) / 1000000 ))
 
-    if echo "$RESPONSE" | jq -e '.playing != null' > /dev/null 2>&1; then
+    if echo "$RESPONSE" | jq -e 'has("status_name")' > /dev/null 2>&1; then
         if [ $DURATION -lt 100 ]; then
             print_pass "Timing responded in ${DURATION}ms (< 100ms)"
             return 0
@@ -139,11 +135,11 @@ test_concurrent_timing_requests() {
         fi
     done
 
-    # Check all responses are valid
+    # Check all responses are valid (check for status_name field)
     VALID=0
     for i in {1..20}; do
         if [ -f "${TMPDIR}/response_${i}.json" ]; then
-            if jq -e '.playing != null' "${TMPDIR}/response_${i}.json" > /dev/null 2>&1; then
+            if jq -e 'has("status_name")' "${TMPDIR}/response_${i}.json" > /dev/null 2>&1; then
                 ((VALID++))
             fi
         fi
@@ -193,12 +189,12 @@ test_timing_consistency() {
     sleep 0.1
     TIMING2=$(curl -s --max-time 5 "${FPP_URL}/fpp-stream-timing")
 
-    # Parse playing states
-    PLAYING1=$(echo "$TIMING1" | jq -r '.playing // false')
-    PLAYING2=$(echo "$TIMING2" | jq -r '.playing // false')
+    # Parse status states
+    STATUS1=$(echo "$TIMING1" | jq -r '.status_name // "unknown"')
+    STATUS2=$(echo "$TIMING2" | jq -r '.status_name // "unknown"')
 
     # States should match (unlikely to change in 100ms unless explicit action)
-    if [ "$PLAYING1" = "$PLAYING2" ]; then
+    if [ "$STATUS1" = "$STATUS2" ]; then
         print_pass "Timing state consistent across rapid requests"
         return 0
     fi
@@ -217,7 +213,7 @@ test_timing_repeated_requests() {
 
     for i in {1..100}; do
         RESPONSE=$(curl -s --max-time 2 "${FPP_URL}/fpp-stream-timing" 2>/dev/null)
-        if echo "$RESPONSE" | jq -e '.playing != null' > /dev/null 2>&1; then
+        if echo "$RESPONSE" | jq -e 'has("status_name")' > /dev/null 2>&1; then
             ((SUCCESS++))
         else
             ((FAILED++))
@@ -246,7 +242,7 @@ test_timing_includes_timestamp() {
     fi
 
     # Timestamp may be optional - just note it
-    if echo "$RESPONSE" | jq -e '.playing != null' > /dev/null 2>&1; then
+    if echo "$RESPONSE" | jq -e 'has("status_name")' > /dev/null 2>&1; then
         print_pass "Timing working (timestamp may be added to FPP response)"
         return 0
     fi
@@ -263,13 +259,13 @@ test_timing_idle_state() {
 
     # Should return valid JSON even when not playing
     if echo "$RESPONSE" | jq -e 'type == "object"' > /dev/null 2>&1; then
-        IS_PLAYING=$(echo "$RESPONSE" | jq -r '.playing // "unknown"')
-        FILENAME=$(echo "$RESPONSE" | jq -r '.filename // ""')
+        STATUS_NAME=$(echo "$RESPONSE" | jq -r '.status_name // "unknown"')
+        CURRENT_SONG=$(echo "$RESPONSE" | jq -r '.current_song // ""')
 
-        if [ "$IS_PLAYING" = "false" ] && [ -z "$FILENAME" -o "$FILENAME" = "" -o "$FILENAME" = "null" ]; then
-            print_pass "Idle state handled (not playing, no filename)"
+        if [ "$STATUS_NAME" = "idle" ] && [ -z "$CURRENT_SONG" -o "$CURRENT_SONG" = "" -o "$CURRENT_SONG" = "null" ]; then
+            print_pass "Idle state handled (not playing, no song)"
             return 0
-        elif [ "$IS_PLAYING" = "true" ]; then
+        elif [ "$STATUS_NAME" = "playing" ]; then
             print_pass "Active playback state detected"
             return 0
         fi
