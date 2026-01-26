@@ -2034,6 +2034,46 @@ private:
             } catch (...) {
                 return jsonError("Error inserting song into playlist", "INSERT_FAILED", 500);
             }
+        }
+        // Handle /fpp-stream/queue-song (queue song to play after current)
+        else if (path == "/fpp-stream/queue-song") {
+            std::string content = std::string(req.get_content());
+            if (content.size() > MAX_REQUEST_BODY_SIZE) {
+                return jsonError("Request body too large", "BODY_TOO_LARGE", 413);
+            }
+            Json::Value request;
+
+            if (!LoadJsonFromString(content, request)) {
+                return jsonError("Invalid JSON in request body", "INVALID_JSON");
+            }
+
+            if (!request.isMember("playlist") || !request.isMember("index")) {
+                return jsonError("Missing required fields: playlist and index", "MISSING_FIELDS");
+            }
+
+            std::string playlistName = request["playlist"].asString();
+            int songIndex = request["index"].asInt();
+
+            std::string playlistFile = FPP_DIR_PLAYLIST("/" + playlistName + ".json");
+            struct stat fileStat;
+            if (stat(playlistFile.c_str(), &fileStat) != 0) {
+                return jsonError("Playlist not found: " + playlistName, "PLAYLIST_NOT_FOUND", 404);
+            }
+
+            try {
+                Player::INSTANCE.InsertPlaylistAsNext(playlistName, songIndex, songIndex);
+
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "queued";
+                result["message"] = "Song queued to play after current";
+                result["playlist"] = playlistName;
+                result["index"] = songIndex;
+
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Queued song at index %d from playlist '%s'\n", songIndex, playlistName.c_str());
+            } catch (...) {
+                return jsonError("Error queuing song", "QUEUE_FAILED", 500);
+            }
         } else {
             // Unknown endpoint
             return jsonError("Unknown endpoint", "UNKNOWN_ENDPOINT", 404);
