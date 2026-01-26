@@ -1725,6 +1725,18 @@ private:
                 m_ws->unregister_resource("/fpp-stream/playlist");
                 m_ws->unregister_resource("/fpp-stream/play-song");
                 m_ws->unregister_resource("/fpp-stream/register");
+                // Player control endpoints
+                m_ws->unregister_resource("/fpp-stream/queue-song");
+                m_ws->unregister_resource("/fpp-stream/stop-now");
+                m_ws->unregister_resource("/fpp-stream/stop-gracefully");
+                m_ws->unregister_resource("/fpp-stream/restart-item");
+                m_ws->unregister_resource("/fpp-stream/next-item");
+                m_ws->unregister_resource("/fpp-stream/prev-item");
+                m_ws->unregister_resource("/fpp-stream/start-playlist");
+                m_ws->unregister_resource("/fpp-stream/start-playlist-at");
+                m_ws->unregister_resource("/fpp-stream/pause");
+                m_ws->unregister_resource("/fpp-stream/resume");
+                m_ws->unregister_resource("/fpp-stream/adjust-stop-time");
             }
         }
     
@@ -1737,7 +1749,19 @@ private:
             m_ws->register_resource("/fpp-stream/playlist", this, true);
             m_ws->register_resource("/fpp-stream/play-song", this, true);
             m_ws->register_resource("/fpp-stream/register", this, true);
-            LogInfo(VB_PLUGIN, "FPP Stream Plugin: Registered /fpp-stream-status, /fpp-stream-timing, /fpp-stream-scan, /fpp-stream/playlists, /fpp-stream/playlist, /fpp-stream/play-song, and /fpp-stream/register endpoints\n");
+            // Player control endpoints
+            m_ws->register_resource("/fpp-stream/queue-song", this, true);
+            m_ws->register_resource("/fpp-stream/stop-now", this, true);
+            m_ws->register_resource("/fpp-stream/stop-gracefully", this, true);
+            m_ws->register_resource("/fpp-stream/restart-item", this, true);
+            m_ws->register_resource("/fpp-stream/next-item", this, true);
+            m_ws->register_resource("/fpp-stream/prev-item", this, true);
+            m_ws->register_resource("/fpp-stream/start-playlist", this, true);
+            m_ws->register_resource("/fpp-stream/start-playlist-at", this, true);
+            m_ws->register_resource("/fpp-stream/pause", this, true);
+            m_ws->register_resource("/fpp-stream/resume", this, true);
+            m_ws->register_resource("/fpp-stream/adjust-stop-time", this, true);
+            LogInfo(VB_PLUGIN, "FPP Stream Plugin: Registered all endpoints including player control\n");
         }
     }
     
