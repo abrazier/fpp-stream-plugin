@@ -2074,6 +2074,216 @@ private:
             } catch (...) {
                 return jsonError("Error queuing song", "QUEUE_FAILED", 500);
             }
+        }
+        // Handle /fpp-stream/stop-now
+        else if (path == "/fpp-stream/stop-now") {
+            try {
+                Player::INSTANCE.StopNow(1);
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "stopped";
+                result["message"] = "Playback stopped immediately";
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Stop now executed\n");
+            } catch (...) {
+                return jsonError("Error stopping playback", "STOP_FAILED", 500);
+            }
+        }
+        // Handle /fpp-stream/stop-gracefully
+        else if (path == "/fpp-stream/stop-gracefully") {
+            std::string content = std::string(req.get_content());
+            Json::Value request;
+            bool afterLoop = false;
+
+            if (!content.empty() && LoadJsonFromString(content, request)) {
+                if (request.isMember("afterLoop")) {
+                    afterLoop = request["afterLoop"].asBool();
+                }
+            }
+
+            try {
+                Player::INSTANCE.StopGracefully(1, afterLoop);
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "stopping";
+                result["message"] = afterLoop ? "Will stop after current loop" : "Stopping gracefully";
+                result["afterLoop"] = afterLoop;
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Stop gracefully executed (afterLoop=%d)\n", afterLoop);
+            } catch (...) {
+                return jsonError("Error stopping playback", "STOP_FAILED", 500);
+            }
+        }
+        // Handle /fpp-stream/restart-item
+        else if (path == "/fpp-stream/restart-item") {
+            try {
+                Player::INSTANCE.RestartItem();
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "restarted";
+                result["message"] = "Current item restarted";
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Restart item executed\n");
+            } catch (...) {
+                return jsonError("Error restarting item", "RESTART_FAILED", 500);
+            }
+        }
+        // Handle /fpp-stream/next-item
+        else if (path == "/fpp-stream/next-item") {
+            try {
+                Player::INSTANCE.NextItem();
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "ok";
+                result["message"] = "Skipped to next item";
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Next item executed\n");
+            } catch (...) {
+                return jsonError("Error skipping to next item", "NEXT_FAILED", 500);
+            }
+        }
+        // Handle /fpp-stream/prev-item
+        else if (path == "/fpp-stream/prev-item") {
+            try {
+                Player::INSTANCE.PrevItem();
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "ok";
+                result["message"] = "Went to previous item";
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Previous item executed\n");
+            } catch (...) {
+                return jsonError("Error going to previous item", "PREV_FAILED", 500);
+            }
+        }
+        // Handle /fpp-stream/start-playlist
+        else if (path == "/fpp-stream/start-playlist") {
+            std::string content = std::string(req.get_content());
+            if (content.size() > MAX_REQUEST_BODY_SIZE) {
+                return jsonError("Request body too large", "BODY_TOO_LARGE", 413);
+            }
+            Json::Value request;
+
+            if (!LoadJsonFromString(content, request)) {
+                return jsonError("Invalid JSON in request body", "INVALID_JSON");
+            }
+
+            if (!request.isMember("playlist")) {
+                return jsonError("Missing required field: playlist", "MISSING_FIELDS");
+            }
+
+            std::string playlistName = request["playlist"].asString();
+            bool repeat = request.get("repeat", false).asBool();
+
+            std::string playlistFile = FPP_DIR_PLAYLIST("/" + playlistName + ".json");
+            struct stat fileStat;
+            if (stat(playlistFile.c_str(), &fileStat) != 0) {
+                return jsonError("Playlist not found: " + playlistName, "PLAYLIST_NOT_FOUND", 404);
+            }
+
+            try {
+                Player::INSTANCE.StartPlaylist(playlistName, repeat);
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "started";
+                result["message"] = "Playlist started";
+                result["playlist"] = playlistName;
+                result["repeat"] = repeat;
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Started playlist '%s' (repeat=%d)\n", playlistName.c_str(), repeat);
+            } catch (...) {
+                return jsonError("Error starting playlist", "START_FAILED", 500);
+            }
+        }
+        // Handle /fpp-stream/start-playlist-at
+        else if (path == "/fpp-stream/start-playlist-at") {
+            std::string content = std::string(req.get_content());
+            if (content.size() > MAX_REQUEST_BODY_SIZE) {
+                return jsonError("Request body too large", "BODY_TOO_LARGE", 413);
+            }
+            Json::Value request;
+
+            if (!LoadJsonFromString(content, request)) {
+                return jsonError("Invalid JSON in request body", "INVALID_JSON");
+            }
+
+            if (!request.isMember("playlist") || !request.isMember("index")) {
+                return jsonError("Missing required fields: playlist and index", "MISSING_FIELDS");
+            }
+
+            std::string playlistName = request["playlist"].asString();
+            int index = request["index"].asInt();
+            bool repeat = request.get("repeat", false).asBool();
+
+            std::string playlistFile = FPP_DIR_PLAYLIST("/" + playlistName + ".json");
+            struct stat fileStat;
+            if (stat(playlistFile.c_str(), &fileStat) != 0) {
+                return jsonError("Playlist not found: " + playlistName, "PLAYLIST_NOT_FOUND", 404);
+            }
+
+            try {
+                Player::INSTANCE.StartPlaylist(playlistName, repeat, index);
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "started";
+                result["message"] = "Playlist started at index";
+                result["playlist"] = playlistName;
+                result["index"] = index;
+                result["repeat"] = repeat;
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Started playlist '%s' at index %d (repeat=%d)\n", playlistName.c_str(), index, repeat);
+            } catch (...) {
+                return jsonError("Error starting playlist", "START_FAILED", 500);
+            }
+        }
+        // Handle /fpp-stream/pause
+        else if (path == "/fpp-stream/pause") {
+            try {
+                Player::INSTANCE.Pause();
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "paused";
+                result["message"] = "Playback paused";
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Pause executed\n");
+            } catch (...) {
+                return jsonError("Error pausing playback", "PAUSE_FAILED", 500);
+            }
+        }
+        // Handle /fpp-stream/resume
+        else if (path == "/fpp-stream/resume") {
+            try {
+                Player::INSTANCE.Resume();
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "resumed";
+                result["message"] = "Playback resumed";
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Resume executed\n");
+            } catch (...) {
+                return jsonError("Error resuming playback", "RESUME_FAILED", 500);
+            }
+        }
+        // Handle /fpp-stream/adjust-stop-time
+        else if (path == "/fpp-stream/adjust-stop-time") {
+            std::string content = std::string(req.get_content());
+            if (content.size() > MAX_REQUEST_BODY_SIZE) {
+                return jsonError("Request body too large", "BODY_TOO_LARGE", 413);
+            }
+            Json::Value request;
+
+            if (!LoadJsonFromString(content, request)) {
+                return jsonError("Invalid JSON in request body", "INVALID_JSON");
+            }
+
+            if (!request.isMember("seconds")) {
+                return jsonError("Missing required field: seconds", "MISSING_FIELDS");
+            }
+
+            int seconds = request["seconds"].asInt();
+
+            try {
+                Player::INSTANCE.AdjustPlaylistStopTime(seconds);
+                result["plugin"] = "fpp-stream";
+                result["version"] = "0.1.0";
+                result["status"] = "adjusted";
+                result["message"] = "Stop time adjusted";
+                result["seconds"] = seconds;
+                LogInfo(VB_PLUGIN, "FPP Stream Plugin: Adjusted stop time by %d seconds\n", seconds);
+            } catch (...) {
+                return jsonError("Error adjusting stop time", "ADJUST_FAILED", 500);
+            }
         } else {
             // Unknown endpoint
             return jsonError("Unknown endpoint", "UNKNOWN_ENDPOINT", 404);
