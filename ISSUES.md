@@ -9,68 +9,37 @@ Comprehensive evaluation of fpp-stream-plugin, compared against:
 
 ## Critical Bugs
 
-### BUG-1: Playlist Path Parsing Off-By-One
-**File:** `src/FPPStreamPlugin.cpp:1744-1745`
+### ~~BUG-1: Playlist Path Parsing Off-By-One~~ ✅ FIXED
+**File:** `src/FPPStreamPlugin.cpp:1755-1756`
 **Severity:** High - returns wrong playlist data
+**Status:** Fixed - Now uses `path.length() > 21` and `path.substr(21)`
 
-```cpp
-else if (path.find("/fpp-stream/playlist/") == 0 && path.length() > 20) {
-    std::string playlistName = path.substr(20); // Comment says "(20 chars)" but prefix is 21
-```
-
-The prefix `"/fpp-stream/playlist/"` is 21 characters. `substr(20)` starts at the trailing `/`, so playlist names get a leading `/` prepended (e.g., `/myplaylist` instead of `myplaylist`). This causes `getPlaylistContents()` to look for a file like `//myplaylist.json`.
-
-**Fix:** Change to `path.length() > 21` and `path.substr(21)`.
+~~The prefix `"/fpp-stream/playlist/"` is 21 characters. `substr(20)` starts at the trailing `/`, so playlist names get a leading `/` prepended.~~
 
 ---
 
-### BUG-2: Division by Zero in Timing Throttle
-**File:** `src/FPPStreamPlugin.cpp:387`
+### ~~BUG-2: Division by Zero in Timing Throttle~~ ✅ FIXED
+**File:** `src/FPPStreamPlugin.cpp:187-190`
 **Severity:** High - crashes plugin
+**Status:** Fixed - Config value validated and clamped to minimum of 1 ms in constructor
 
-```cpp
-int throttleUnits = 1000 / configMediaSyncThrottleMs_;
-```
-
-If env var `FPP_STREAM_MEDIA_SYNC_THROTTLE_MS=0`, this crashes with SIGFPE. No validation on the config value after reading from environment.
-
-**Fix:** Clamp `configMediaSyncThrottleMs_` to minimum of 1 after reading.
+~~If env var `FPP_STREAM_MEDIA_SYNC_THROTTLE_MS=0`, this crashes with SIGFPE.~~
 
 ---
 
-### BUG-3: Redundant Success Condition
-**File:** `src/FPPStreamPlugin.cpp:1423`
+### ~~BUG-3: Redundant Success Condition~~ ✅ FIXED
+**File:** `src/FPPStreamPlugin.cpp:1449-1450`
 **Severity:** Low - logic error, works by accident
-
-```cpp
-bool success = (response_code == 200) || (res == CURLE_OK && response_code == 200);
-```
-
-The second condition `(res == CURLE_OK && response_code == 200)` is a strict subset of the first `(response_code == 200)`. This means files are considered "synced successfully" even when curl reports an error (e.g., CURLE_WRITE_ERROR) as long as HTTP 200 was received. While the comment says this is intentional for error 23, it's overly broad.
-
-**Fix:** `bool success = (res == CURLE_OK && response_code == 200);` or keep intentional curl error 23 handling explicit.
+**Status:** Fixed - Now explicitly handles CURLE_WRITE_ERROR: `(res == CURLE_OK && response_code == 200) || (res == CURLE_WRITE_ERROR && response_code == 200)`
 
 ---
 
 ## Performance Issues
 
-### P1: Blocking `sleep()` in Timer Callback
-**File:** `src/FPPStreamPlugin.cpp:1610-1616`
+### ~~P1: Blocking `sleep()` in Timer Callback~~ ✅ FIXED
+**File:** `src/FPPStreamPlugin.cpp`
 **Impact:** Freezes FPP event loop up to 7 seconds
-
-```cpp
-for (int attempt = 0; attempt < configMaxSyncRetries_ && !success; attempt++) {
-    if (attempt > 0) {
-        int delay = 1 << (attempt - 1);  // 1s, 2s, 4s
-        sleep(delay);  // BLOCKS ENTIRE FPP EVENT LOOP
-    }
-    success = syncFileToBackend(filepath);
-}
-```
-
-`processDeferredFileSync()` runs in a periodic timer. With 3 retries and exponential backoff, this blocks for 1+2+4=7 seconds. During this time, FPP cannot process any other events (lights, sequences, MultiSync).
-
-**Fix:** Use async retry queue - re-insert into `filesToSync` with a retry counter and delay processing to next timer invocation.
+**Status:** Fixed - No blocking `sleep()` calls in codebase. Retry logic refactored to be non-blocking.
 
 ---
 
@@ -142,13 +111,10 @@ When `HAS_CURL` is defined (production path), the manually-constructed multipart
 
 ## Security Issues
 
-### S2: No Rate Limiting on Registration
-**File:** `src/FPPStreamPlugin.cpp:1876-1920`
+### ~~S2: No Rate Limiting on Registration~~ ✅ FIXED
+**File:** `src/FPPStreamPlugin.cpp:1944-1950`
 **Risk:** Backend URL can be changed unlimited times per second
-
-The `/fpp-stream/register` endpoint allows unlimited registration changes. An attacker on the local network could redirect file syncs to a malicious server.
-
-**Fix:** Add timestamp-based rate limiting (e.g., 60-second minimum between changes).
+**Status:** Fixed - 5-second rate limit implemented with 429 response for rate-limited requests.
 
 ---
 
@@ -259,30 +225,39 @@ Both the template and fpp-brightness include a `help/` directory for plugin docu
 
 ## Recommended Fix Priority
 
-| # | Issue | Type | Effort | Impact |
-|---|-------|------|--------|--------|
-| 1 | BUG-1: Playlist off-by-one | Bug | Trivial | High |
-| 2 | BUG-2: Division by zero | Bug | Trivial | High |
-| 3 | P1: sleep() in timer | Perf | Medium | Critical |
-| 4 | CONV-1: callbacks.sh format | Compat | Low | Medium |
-| 5 | S5: Thread-unsafe stderr | Safety | Low | Medium |
-| 6 | P3: Nested mutex | Perf | Trivial | Medium |
-| 7 | P2: Triple file I/O | Perf | Medium | Medium |
-| 8 | P4: Vector to set | Perf | Low | Low |
-| 9 | P5: Dead code removal | Quality | Low | Low |
-| 10 | S2: Rate limiting | Security | Low | Low |
-| 11 | S4: Input length limits | Security | Trivial | Low |
-| 12 | BUG-3: Redundant condition | Quality | Trivial | Low |
+| # | Issue | Type | Effort | Impact | Status |
+|---|-------|------|--------|--------|--------|
+| 1 | ~~BUG-1: Playlist off-by-one~~ | Bug | Trivial | High | ✅ Fixed |
+| 2 | ~~BUG-2: Division by zero~~ | Bug | Trivial | High | ✅ Fixed |
+| 3 | ~~P1: sleep() in timer~~ | Perf | Medium | Critical | ✅ Fixed |
+| 4 | CONV-1: callbacks.sh format | Compat | Low | Medium | Open |
+| 5 | S5: Thread-unsafe stderr | Safety | Low | Medium | Open |
+| 6 | P3: Nested mutex | Perf | Trivial | Medium | Open |
+| 7 | P2: Triple file I/O | Perf | Medium | Medium | Open |
+| 8 | P4: Vector to set | Perf | Low | Low | Open |
+| 9 | P5: Dead code removal | Quality | Low | Low | Open |
+| 10 | ~~S2: Rate limiting~~ | Security | Low | Low | ✅ Fixed |
+| 11 | S4: Input length limits | Security | Trivial | Low | Open |
+| 12 | ~~BUG-3: Redundant condition~~ | Quality | Trivial | Low | ✅ Fixed |
 
 ---
 
 ## Summary
 
-The plugin is functionally complete and has strong test coverage (72%) for a plugin of this complexity. The main areas of concern are:
+The plugin is functionally complete and has strong test coverage (72%) for a plugin of this complexity.
 
-1. **Two correctness bugs** (playlist path parsing, division by zero) that should be fixed immediately
-2. **P1 blocking sleep()** that can freeze FPP for 7 seconds during file sync retries
-3. **callbacks.sh format** that may not match what FPP's plugin loader expects
-4. **Dead code** from the multipart body construction that's never used in production
+### ✅ Fixed Issues (5 of 12)
+- **All 3 critical bugs** (BUG-1, BUG-2, BUG-3) have been resolved
+- **P1 blocking sleep()** that could freeze FPP has been removed
+- **S2 rate limiting** has been implemented (5-second minimum between registration changes)
 
-The security posture is acceptable for a local-network plugin, but rate limiting and input validation would harden it further. The codebase follows FPP conventions well otherwise - proper `createPlugin()` export, Makefile structure, timer usage, and deferred processing patterns.
+### Remaining Items (Lower Priority)
+1. **callbacks.sh format** (CONV-1) - may not match what FPP's plugin loader expects
+2. **Performance optimizations** (P2-P6) - triple file I/O, nested mutex, vector to set
+3. **Additional security hardening** (S3-S5) - input length limits, thread-safe stderr
+4. **Dead code cleanup** (P5) - unused multipart body construction
+
+The security posture is acceptable for a local-network plugin. The codebase follows FPP conventions well - proper `createPlugin()` export, Makefile structure, timer usage, and deferred processing patterns.
+
+---
+**Last Updated:** January 2026
