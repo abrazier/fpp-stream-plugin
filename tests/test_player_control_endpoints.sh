@@ -9,6 +9,46 @@ BASE_URL="http://${HOST}:${PORT}"
 PASS=0
 FAIL=0
 
+# Create test playlist if it doesn't exist
+setup_test_playlist() {
+    PLAYLIST_DIR="/home/fpp/media/playlists"
+    if [ -d "$PLAYLIST_DIR" ]; then
+        if [ ! -f "${PLAYLIST_DIR}/Christmas.json" ]; then
+            echo "Creating test playlist 'Christmas'..."
+            cat > "${PLAYLIST_DIR}/Christmas.json" << 'PLAYLIST_EOF'
+{
+  "name": "Christmas",
+  "version": 3,
+  "repeat": 0,
+  "loopCount": 0,
+  "empty": 0,
+  "desc": "Test playlist for CI",
+  "random": 0,
+  "leadIn": [],
+  "mainPlaylist": [
+    {
+      "type": "media",
+      "enabled": 1,
+      "playOnce": 0,
+      "mediaName": "test.mp3",
+      "videoOut": "--Default--"
+    }
+  ],
+  "leadOut": [],
+  "playlistInfo": {
+    "total_duration": 180,
+    "total_items": 1
+  }
+}
+PLAYLIST_EOF
+            echo "Test playlist created."
+        fi
+    fi
+}
+
+# Run setup
+setup_test_playlist
+
 test_endpoint() {
     local method="$1"
     local endpoint="$2"
