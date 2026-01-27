@@ -4,7 +4,7 @@
 
 HOST="${FPP_HOST:-localhost}"
 PORT="${FPP_PORT:-32322}"
-BASE_URL="http://${HOST}:${PORT}/api/plugin"
+BASE_URL="http://${HOST}:${PORT}"
 
 PASS=0
 FAIL=0
