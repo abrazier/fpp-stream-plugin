@@ -92,7 +92,7 @@ go test ./internal/yourpackage/ -v -race
 # 1. Write integration test first
 cat > tests/test_new_endpoint.sh << 'EOF'
 #!/bin/bash
-response=$(curl -s http://localhost:32322/api/plugin/new-endpoint)
+response=$(curl -s http://localhost:32322/fpp-stream/new-endpoint)
 if [[ $response == *"expected"* ]]; then
     echo "✅ Test passed"
 else

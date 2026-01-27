@@ -172,12 +172,12 @@ done
 
 **fpp-stream-plugin (current):**
 ```bash
-echo "c++:libfpp-stream.so"
+echo "c++:libfpp-stream-plugin.so"
 ```
 
 Issues:
 1. No argument parsing - FPP may call with `-l` flag
-2. Format includes library name (`c++:libfpp-stream.so`) vs just type (`c++`)
+2. Format includes library name (`c++:libfpp-stream-plugin.so`) vs just type (`c++`)
 3. The `c++:libname.so` format is not documented in plugin development docs
 
 **Fix:** Match the reference plugin's argument parser format. The library name is derived from the Makefile target.

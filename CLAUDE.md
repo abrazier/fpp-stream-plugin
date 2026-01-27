@@ -126,14 +126,24 @@ For detailed information, reference using `@` syntax:
 
 ## API Endpoints
 
+The plugin registers endpoints on FPP's httpserver (port 32322). These can also be accessed via FPP's API proxy at `/api/plugin-apis/fpp-stream/...` (port 80).
+
+**Direct access (port 32322):**
+
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/plugin/fpp-stream-status` | GET | Plugin status and metrics |
-| `/api/plugin/fpp-stream-timing` | GET | Current playback timing |
-| `/api/plugin/fpp-stream/register` | POST | Register backend URL |
-| `/api/plugin/fpp-stream-scan` | POST | Trigger directory scan |
-| `/api/plugin/fpp-stream/playlists` | GET | List all playlists |
-| `/api/plugin/fpp-stream/playlist/{name}` | GET | Get playlist details |
+| `/fpp-stream-status` | GET | Plugin status and metrics |
+| `/fpp-stream-timing` | GET | Current playback timing |
+| `/fpp-stream-scan` | POST | Trigger directory scan |
+| `/fpp-stream/register` | POST | Register backend URL |
+| `/fpp-stream/playlists` | GET | List all playlists |
+| `/fpp-stream/playlist/{name}` | GET | Get playlist details |
+| `/fpp-stream/queue-song` | POST | Queue song for after current |
+| `/fpp-stream/play-song` | POST | Play song immediately |
+| `/fpp-stream/stop-now` | POST | Stop playback immediately |
+| `/fpp-stream/stop-gracefully` | POST | Stop gracefully |
+| `/fpp-stream/pause` | POST | Pause playback |
+| `/fpp-stream/resume` | POST | Resume playback |
 
 ## Component Status
 

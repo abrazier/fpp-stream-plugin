@@ -19,12 +19,12 @@ fi
 
 # Build inside container
 echo "Building plugin..."
-docker exec fpp bash -c "cd /home/fpp/media/plugins/fpp-stream && make clean && make"
+docker exec fpp bash -c "cd /home/fpp/media/plugins/fpp-stream-plugin && make clean && make"
 
 if [ $? -eq 0 ]; then
     echo "✅ Build successful!"
     echo ""
-    echo "Plugin built at: /home/fpp/media/plugins/fpp-stream/libfpp-stream-plugin.so"
+    echo "Plugin built at: /home/fpp/media/plugins/fpp-stream-plugin/libfpp-stream-plugin.so"
     echo ""
     echo "To load the plugin, restart FPP:"
     echo "  docker exec fpp bash -c 'sudo systemctl restart fppd'"

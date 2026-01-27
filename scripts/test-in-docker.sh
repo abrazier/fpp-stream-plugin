@@ -20,7 +20,7 @@ fi
 
 # Step 1: Build
 echo "Step 1: Building plugin..."
-docker exec fpp bash -c "cd /home/fpp/media/plugins/fpp-stream && make clean && make 2>&1"
+docker exec fpp bash -c "cd /home/fpp/media/plugins/fpp-stream-plugin && make clean && make 2>&1"
 if [ $? -ne 0 ]; then
     echo "❌ Build failed!"
     exit 1
